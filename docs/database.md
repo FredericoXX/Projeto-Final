@@ -23,8 +23,42 @@
 | 17 | `d1a7c3e9b4f2` | Acrescenta `knowledge_manager` a `ck_users_role_allowed`. Nenhuma linha é alterada e nenhum admin é convertido. O downgrade recusa-se a correr enquanto existir alguma conta `knowledge_manager` (o operador reatribui-as primeiro); sem elas, repõe a constraint anterior |
 | 18 | `e3b9f1c7a5d8` | Cria `user_external_identities` (associação administrativa entre conta local, instituição e identificador externo estável), vazia e sem backfill. O downgrade remove a tabela e as associações; contas, conversas e citações não são afetadas |
 | 19 | `a8c4e2f6b1d9` | Política v1.7 experimental: `documents.access_roles` (autorização documental por papel, C13; `'{}'` por omissão, pelo que **todos os documentos existentes continuam sem restrição**; CHECK limita aos papéis existentes), `institution_decision_catalogs` (âmbito D1 e catálogo D6 em versões imutáveis, no máximo uma ativa por instituição) e `decision_records` (registo interno protegido das decisões e falhas técnicas). O downgrade **recusa-se** enquanto houver documentos restritos, versões de catálogo ou registos — remover a coluna tornaria públicos documentos restritos. Ver [`decision-policy.md`](decision-policy.md) |
+| 20 | `b712ad507ed3` | Acrescenta metadados do diploma, disposições por versão, relações, competências e configurações publicadas. |
 
-A head única é `a8c4e2f6b1d9`.
+A revisão final única é `b712ad507ed3`.
+
+### Configurações de evidência
+
+A [migração do Momento 7](../backend/alembic/versions/b712ad507ed3_add_provision_registry.py)
+acrescenta a `documents` os campos anuláveis `instrument_type`, `instrument_number`,
+`issuing_body`, `authority_status` e `authority_source`. Não preenche dados
+anteriores. Preserva `valid_from`, `valid_until` e `institution_decision_catalogs`.
+
+- `provisions` associa texto revisto e proveniência à combinação de versão,
+  documento e instituição. As referências ao revisor e à disposição introdutora
+  incluem a instituição. O estado `draft` exclui uma confirmação. Os restantes
+  estados exigem revisor e data.
+- `evidence_configurations` guarda por instituição o número de versão único,
+  autor, instante, ordem dos factos, máximo de alternativas e cópia JSONB dos
+  dados das disposições e documentos. A publicação usa o bloqueio da instituição
+  para serializar a numeração e as revisões concorrentes.
+- `provision_relations` e `service_catalogs` guardam as provas de cada
+  configuração. As referências compostas exigem a mesma instituição. O serviço
+  valida a pertença à seleção antes da escrita. Um destino externo é descrito
+  pelo diploma e não exige que este pertença ao corpus.
+
+A função PostgreSQL `reject_evidence_change` rejeita alterações e eliminações
+nas três tabelas de publicação. A inserção de relações e competências verifica
+se a versão foi criada na mesma transação, comparando o `xmin` da linha da
+configuração com o identificador da transação. A data da publicação no sistema
+é independente das datas normativas.
+
+**Reversão.** Salvaguardar as novas versões antes de voltar a `a8c4e2f6b1d9`.
+O downgrade remove as quatro tabelas, as cinco colunas e a função de proteção,
+incluindo os novos dados. A [verificação de migração](../backend/tests/test_evidence_migration.py)
+exercita ida e volta e a preservação de um documento anterior.
+
+### Esquema anterior e contas
 
 Como o projeto ainda está em desenvolvimento exclusivamente local, sem
 ambientes partilhados, dados de produção ou bases de dados permanentes, a

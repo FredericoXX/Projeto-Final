@@ -33,6 +33,7 @@ from app.services import (
     message_source_service,
 )
 from app.services.document_extraction_service import ExtractionError, extract_text
+from app.services.provision_guard import ensure_unreferenced
 from app.storage.base import DocumentStorage
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,9 @@ def process_version(
     if locked_version.processing_status == "processing":
         msg = f"Document version '{locked_version.id}' is already being processed."
         raise ConflictError(msg)
+    ensure_unreferenced(
+        db, locked_version.institution_id, locked_version.document_id, locked_version.id
+    )
     if message_source_service.is_document_version_referenced(
         db,
         version_id=locked_version.id,
@@ -236,6 +240,9 @@ def reprocess_version(
         msg = f"Document version '{locked_version.id}' is already being processed."
         raise ConflictError(msg)
 
+    ensure_unreferenced(
+        db, locked_version.institution_id, locked_version.document_id, locked_version.id
+    )
     if message_source_service.is_document_version_referenced(
         db,
         version_id=locked_version.id,

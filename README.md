@@ -1,9 +1,26 @@
 # Assistente Institucional Agêntico
 
-Protótipo de backend para um assistente genérico e multi-institucional de ensino
-superior. A abordagem de recuperação de informação (por exemplo, RAG) ainda será
-escolhida por meio de uma revisão da literatura e não constitui, por enquanto,
-uma decisão arquitetural.
+O projeto visa desenvolver um assistente institucional que possa ser instalado
+e configurado em diferentes instituições. O protótipo da dissertação usa
+pedidos académicos no ensino superior como caso de teste. A aplicação
+pesquisa documentos da instituição, apresenta respostas com fontes e permite
+testar uma [política de decisão](docs/decision-policy.md) com quatro ações
+possíveis — responder, pedir esclarecimentos, abster-se ou encaminhar.
+
+Numa fase posterior, será avaliado se é possível reproduzir a implantação
+noutras instituições, adaptando os documentos, as regras e os serviços a
+cada contexto.
+
+**Estado em 24 de dezembro de 2026** · A Fase 1 está implementada e testada
+localmente no ramo `feat/moment-07-phase-1`. A nova API permite verificar
+disposições e competências. A pesquisa e as respostas do chat continuam a
+usar o fluxo anterior.
+
+- [Estado e resultados das Fases 0 e 1](#estado-do-projeto)
+- [Como rever e publicar disposições](#documentos-e-catálogo-de-serviços)
+- [Plano das Fases 2 a 8](#próximas-fases)
+
+## Arquitetura e arranque rápido
 
 A aplicação Python encontra-se integralmente em [`backend/`](backend/). O Docker
 Compose na raiz do repositório executa apenas o PostgreSQL (com pgvector); a
@@ -26,6 +43,7 @@ npm run dev   # http://localhost:5173, backend em http://127.0.0.1:8000
 
 - Python 3.12
 - Docker (para PostgreSQL + pgvector)
+- Node.js e npm para a interface web
 
 ## Configuração
 
@@ -216,7 +234,7 @@ estão em [`docs/institutional-access.md`](docs/institutional-access.md):
 | Papel | Pode |
 | --- | --- |
 | `admin` | gerir contas, a configuração da própria instituição e as associações de identidade externa |
-| `knowledge_manager` | gerir documentos, metadados, versões, processamento e vigência |
+| `knowledge_manager` | gerir documentos e versões, rever disposições e publicar configurações de evidência |
 | `staff` | base do futuro operador institucional; nesta etapa, só as próprias conversas |
 | `student`, `user` | consultar os próprios pedidos académicos, se houver associação autorizada |
 
@@ -234,6 +252,90 @@ simulado, com dados sintéticos, desativado por omissão
 sistema real, e o chat continua a responder apenas com documentos.
 
 ## Estado do projeto
+
+A **Fase 0** fixou a referência `v1.7` no commit
+`c1fdfa51e26844233fa8cb801785c493a4be1043` e mapeou os 16 requisitos da
+dissertação. O diagnóstico identificou três limitações principais. Os
+segmentos terminavam em cada página, as datas pertenciam ao documento
+inteiro e o catálogo indicava um serviço por tema sem comprovar competência
+para a intervenção pedida.
+
+A **Fase 1** acrescentou um registo de disposições e um catálogo de
+competências por instituição. A tabela compara a referência limpa com as
+alterações locais sobre o mesmo commit. O [relatório de verificação](docs/relatorios/moment-07-verification.md)
+identifica o conteúdo testado, os comandos e os resultados por critério.
+
+| Execução | Backend | Frontend | Total aprovado | Falhas | Revisão Alembic |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Fase 0 · 23/12/2026 | 2 715 | 120 | 2 835 | 0 | `a8c4e2f6b1d9` |
+| Fase 1 · 24/12/2026 | 2 734 | 120 | 2 854 | 0 | `b712ad507ed3` |
+
+Os 19 novos testes já estão incluídos no total do backend. Os critérios
+T1–T14 passaram com dados fictícios. A conferência dos sete documentos
+institucionais e a avaliação experimental E1–E5 continuam pendentes.
+
+## Documentos e catálogo de serviços
+
+O [Momento 7](docs/ai/moments/moment-07.md) implementa a secção 5.2.
+A [migração](backend/alembic/versions/b712ad507ed3_add_provision_registry.py)
+acrescenta metadados do diploma e do emitente, bem como quatro tabelas para
+disposições, relações, competências e configurações publicadas. Para aplicar
+a revisão, siga o passo 4 da configuração. A reversão elimina os novos dados.
+
+### Revisão e publicação pela API
+
+As rotas abaixo usam o prefixo `/api/v1/evidence`. O gestor de conteúdos
+(`knowledge_manager`) precisa de `documents.manage` para os passos 1 a 4.
+A instituição é obtida da sessão. Os ecrãs de revisão estão previstos para
+a Fase 6. O [guião de conferência](docs/provision-review.md) inclui exemplos
+de pedidos e uma lista de verificações por documento.
+
+1. **Identificar a fonte.** Depois de processar uma versão do documento,
+   registe o diploma, o emitente e a prova de autoridade com
+   `PUT /documents/{document_id}/instrument`.
+2. **Pedir propostas.** Use `GET /versions/{version_id}/proposals`.
+   A estratégia `provision_v1` pode reunir um artigo que atravessa páginas
+   e separar entradas de calendário por grupo. A consulta não grava dados.
+3. **Rever e confirmar.** Registe a disposição com
+   `POST /versions/{version_id}/provisions` ou corrija-a com
+   `PUT /versions/{version_id}/provisions/{provision_id}`. Confira o texto,
+   as páginas e as datas. A confirmação explícita regista o autor e o instante.
+   Mesmo um rascunho protege a fonte contra eliminação e reprocessamento.
+4. **Publicar.** Envie a seleção confirmada para `POST /configurations`.
+   Cada versão imutável reúne disposições, relações, competências, ordem dos
+   factos relevantes e limite de alternativas, inicialmente três. A inclusão
+   de um rascunho impede a publicação.
+5. **Avaliar.** Qualquer utilizador autenticado pode consultar
+   `POST /configurations/{number}/evaluate` dentro das suas permissões.
+   Indique a data, os factos e as intervenções. Se a configuração abranger
+   vários assuntos, selecione as disposições da mesma questão em `provision_ids`.
+
+A avaliação explica a **vigência**, a **precedência** entre fontes e a
+**competência** de cada serviço. Por exemplo, um aviso pode continuar a
+comprovar qual era o prazo de matrícula depois de o prazo terminar.
+A mera indicação de um contacto não comprova competência para resolver
+uma divergência.
+
+A consulta verifica as permissões guardadas na publicação e as atuais,
+inclusive para fontes indiretas. Uma revogação limita o acesso às versões
+anteriores. Consulte as [regras de acesso](docs/institutional-access.md)
+e o [contrato da API](docs/document-core.md).
+
+### Próximas fases
+
+| Fase | Trabalho previsto |
+| --- | --- |
+| 2 · Pesquisa e acesso | Recuperar disposições completas e autorizadas. Definir como identificar a instituição no acesso público. |
+| 3 · Diagnóstico | Avaliar contexto, ambiguidade, conflitos e suficiência das fontes por afirmação. |
+| 4 · Política e executores | Aplicar as regras de decisão e comparar a execução por regras e por modelo de linguagem. |
+| 5 · Respostas e registo | Unificar `/ask` e `/decide`, controlar a divulgação e registar os fundamentos da resposta. |
+| 6 · Interfaces e perfis | Criar ecrãs de manutenção e integrar dados simulados do estudante com autorização. |
+| 7 · Avaliação | Preparar os sistemas de comparação, os casos e as métricas de E1–E5. |
+| 8 · Verificação | Verificar o sistema completo e fixar a configuração experimental. |
+
+O [estado atual](docs/ai/02-current-state.md) acompanha a evolução do projeto.
+
+## Processamento de documentos e pesquisa em uso
 
 Consulte [`docs/database.md`](docs/database.md) para conhecer o histórico de
 migrações e as regras atuais de segurança institucional. `institutions`,
@@ -292,7 +394,7 @@ eliminada. O reprocessamento e a reconstrução recusam a versão citada; o novo
 conteúdo deve ser enviado como uma nova versão, enquanto os metadados
 históricos da citação permanecem no respetivo snapshot.
 
-A fase 3 adiciona uma baseline lexical experimental em
+A pesquisa lexical está disponível em
 `POST /api/v1/retrieval/search`. Utilizadores autenticados recuperam evidências
 classificadas da versão processada mais recente dos documentos elegíveis da
 própria instituição. O PostgreSQL mantém um `TSVECTOR` gerado e um índice GIN;
@@ -337,7 +439,7 @@ chunks gerados, `table_row`, fragments de fallback, versões citadas ignoradas e
 falhas. O rebuild usa somente `extracted_text` persistido: não reabre PDFs, não
 executa OCR e não usa rede.
 
-O passo 2 da fase 3 adiciona respostas fundamentadas experimentais em
+A API disponibiliza respostas fundamentadas experimentais em
 `POST /api/v1/answering/ask` — consulte
 [`docs/answering.md`](docs/answering.md). As evidências recuperadas são
 convertidas num payload JSON limitado (IDs E1/E2 estáveis) sob um prompt de
@@ -355,7 +457,7 @@ fornecedor contêm somente metadados controlados, o cliente do SDK desativa
 explicitamente as novas tentativas e os testes são executados sem rede nem
 credenciais.
 
-O passo 3 da fase 3 adiciona
+Para guardar a resposta na conversa, use
 `POST /api/v1/conversations/{conversation_id}/ask`. Ele reutiliza o mesmo
 pipeline neutro em relação ao fornecedor e, em seguida, revalida e bloqueia a
 instituição ativa, o utilizador e papel atuais, a conversa e as linhas citadas
@@ -366,11 +468,12 @@ atomicamente. `insufficient_evidence` persiste as duas mensagens de fallback
 sem fontes. O histórico devolve fontes ordenadas sem consultas N+1, e alterações
 posteriores nos metadados dos documentos não reescrevem citações antigas.
 
-A etapa de usabilidade adiciona gestão do ciclo de vida dos documentos e
-títulos de conversas. Os gestores documentais podem editar metadados dos documentos (o
+### Gestão de documentos e conversas
+
+A interface permite gerir o ciclo de vida dos documentos e os títulos das conversas. Os gestores documentais podem editar metadados dos documentos (o
 idioma é bloqueado quando existem versões), criar documentos com Guardar,
 Guardar e Novo ou Cancelar (fonte oficial ativa por omissão) e eliminar
-permanentemente um documento **nunca citado** — incluindo segmentos, versões e
+permanentemente um documento **sem citações nem disposições registadas** — incluindo segmentos, versões e
 arquivos — mediante um diálogo de confirmação acessível.
 
 Um documento citado por respostas persistidas devolve 409 e só pode ser
@@ -385,10 +488,8 @@ e na mesma transação do turno. Os utilizadores podem renomear conversas,
 inclusive as fechadas ou arquivadas, que permanecem finais; as listagens são
 ordenadas pela atividade mais recente (`updated_at`).
 
-A abordagem de geração é experimental e substituível, não uma decisão
-arquitetural definitiva, e o sistema **não** está livre de alucinações. O
-reranking existente é **lexical e determinístico** (ver acima): não há
-embeddings, pesquisa semântica ou híbrida, reranking por modelo, uma segunda LLM
-de validação, pontuações de confiança, memória conversacional, idempotência,
-encaminhamento para atendimento humano nem feedback. Perguntas concorrentes são
-ordenadas pelo momento do commit, não pelo momento do envio.
+A geração é experimental e pode produzir erros. A pesquisa lexical descrita
+acima é o fluxo por omissão. As experiências com embeddings e pesquisa
+híbrida são independentes desse fluxo. A publicação de uma configuração de
+disposições ainda não altera as respostas de `/ask` ou `/decide`.
+Perguntas concorrentes são ordenadas pelo momento do commit.

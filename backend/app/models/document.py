@@ -104,6 +104,13 @@ class Document(Base):
         server_default=text("'{}'::varchar[]"),
     )
 
+    # Metadados opcionais para o registo de disposições (sem preencher o histórico).
+    instrument_type: Mapped[str | None]
+    instrument_number: Mapped[str | None]
+    issuing_body: Mapped[str | None]
+    authority_status: Mapped[str | None]
+    authority_source: Mapped[str | None]
+
     # Vigência normativa do documento lógico. Pertence ao documento, não à
     # versão: a última versão processada não herda nem transmite validade.
     valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)

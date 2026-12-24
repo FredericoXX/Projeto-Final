@@ -1,5 +1,68 @@
 # Núcleo Documental (Fase 2)
 
+## Registo de disposições (Momento 7)
+
+A estratégia `provision_v1` lê o texto de uma versão processada e propõe
+unidades de evidência para revisão. O carregamento continua a gerar os
+segmentos `structured_v1` usados pela pesquisa. A consulta de propostas é
+independente e não altera os segmentos, o índice ou o catálogo anterior.
+
+| Operação sob `/api/v1/evidence` | Contrato |
+| --- | --- |
+| `GET` e `PUT /documents/{document_id}/instrument` | Ler ou substituir os metadados do diploma. O tipo fica fixo quando há disposições registadas. |
+| `GET /versions/{version_id}/proposals` | Gerar propostas, intervalos excluídos e avisos para revisão. |
+| `GET` e `POST /versions/{version_id}/provisions` | Listar as entradas da versão ou criar uma entrada, inclusive um número que precise de registo separado. |
+| `PUT /versions/{version_id}/provisions/{provision_id}` | Substituir os dados revistos e explicitar a confirmação. |
+| `GET` e `POST /configurations` | Listar versões publicadas ou publicar uma seleção completa numa transação. |
+| `GET /configurations/{number}` | Consultar a versão de gestão, com provas, permissões de origem e confirmação. |
+| `POST /configurations/{number}/evaluate` | Consultar os estados e motivos para uma data, factos e tipos de intervenção, respeitando as permissões da sessão. |
+
+A [divisão](../backend/app/services/provision_division.py) considera o início de
+cada página como início de linha. Reconhece títulos de artigo e aditamentos
+entre aspas, associa grupos e datas pela ordem das células em calendários e
+separa avisos por secção e grupo. Os intervalos usam posições de caracteres
+no texto original. A numeração impressa é preenchida na revisão. A divisão
+é heurística. Uma tabela fora de ordem ou uma aspa mal reconhecida pelo OCR
+pode exigir correção ou introdução manual.
+
+O [contrato de revisão](../backend/app/schemas/evidence.py) separa confirmação
+e vigência. A opção `confirm` é falsa por omissão, incluindo numa edição.
+A confirmação associa o utilizador e a data do servidor. A falta de início
+conhecido e a opção `unverified` impedem que o texto sustente uma conclusão
+normativa. A publicação recusa uma seleção que inclua rascunhos, provas fora
+do conjunto ou artigos aditados sem o respetivo introdutor.
+
+### Regras da consulta
+
+As [regras determinísticas](../backend/app/services/evidence_rules.py)
+recebem dados estruturados. A seleção das disposições sobre a mesma questão
+cabe ao chamador através de `provision_ids`. Sem seleção, usam todas as
+disposições autorizadas. A resposta contém os motivos da classificação.
+
+- **Vigência.** Primeiro verifica-se a confirmação e o estado da prova,
+  depois o âmbito conhecido e o intervalo inclusivo. A vigência de avisos e
+  calendários começa em `effective_from`, ou, na sua falta, em `published_on`
+  ou `signed_on`, por esta ordem. Para leis e regulamentos exige-se início
+  documentado. Factos desconhecidos ficam em `missing_facts`. Os prazos
+  comunicados permanecem no texto e não definem o fim de vigência.
+- **Precedência.** `replaces` com prova e data de efeito alcançada retira a
+  disposição anterior de vigor. `amends` conserva ambas e favorece a alteração.
+  Uma remissão requer a indicação expressa de `prevails`. A precedência exige
+  autoridade documentada do órgão da fonte declarativa. Com várias candidatas,
+  a vencedora precisa de prova contra todas as restantes, sem prevalência inversa.
+  Sem essa prova a precedência fica por verificar.
+- **Competência.** Comparam-se assunto, tipos de intervenção, âmbito e datas
+  das entradas e das fontes. A entrada documentada exige uma disposição de
+  origem. Se faltar apenas o início da fonte confirmada, a prova de competência
+  fica assinalada em `reservations`. Factos de âmbito em falta impedem a
+  confirmação da cobertura. Um serviço que cubra sozinho todos os tipos é
+  identificado quando for único. Competência repartida e empate entre serviços
+  completos partilham `documented_several_services` com motivos diferentes.
+
+A publicação não muda as respostas de `/ask` ou `/decide`. Ver o
+[guião de conferência](provision-review.md), o
+[esquema](database.md) e as [permissões](institutional-access.md).
+
 ## Objetivo da fase
 
 Esta fase acrescenta ao protótipo a base documental sobre a qual a
@@ -261,6 +324,10 @@ para `document_chunks` impede apagar ou reassociar o chunk citado, e o trigger
 `trg_document_chunks_prevent_referenced_update` rejeita qualquer `UPDATE`
 direto dessa linha.
 
+A existência de uma disposição registada, incluindo um rascunho, também
+protege essa versão contra reprocessamento (409). A simples consulta de
+propostas não cria este vínculo.
+
 ## Segmentação documental estruturada
 
 `document_chunking_service.chunk_text` recebe somente o texto extraído e a
@@ -336,6 +403,8 @@ depois os ficheiros do storage. Regras:
   `MessageSource`) → **409**: o histórico auditável nunca é destruído.
   A alternativa é **desativar** o documento (`is_active=false`), que o
   exclui de novas recuperações mas preserva respostas e fontes antigas;
+- disposição registada sobre qualquer versão do documento → 409, para
+  preservar os intervalos e a origem do texto revisto.
 - versão em estado `processing` → 409 (condição transitória);
 - o checksum fica livre: o mesmo ficheiro pode voltar a ser carregado.
 
