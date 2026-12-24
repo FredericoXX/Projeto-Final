@@ -1,6 +1,24 @@
 # Estado atual
 
-## Incremento local de preparação da política v1.7
+## Momento 7 · Disposições e catálogo · 24-12-2026
+
+Observação local no ramo `feat/moment-07-phase-1`, sobre a base
+`c1fdfa51e26844233fa8cb801785c493a4be1043` (`v1.7`), com alterações sem commit.
+O [relatório de verificação](../relatorios/moment-07-verification.md)
+identifica o estado testado e a comparação com a Fase 0.
+
+A revisão `b712ad507ed3` introduz o [registo por disposição](../database.md).
+A [API de evidência](../document-core.md) permite ao gestor rever e confirmar
+propostas, publicar versões e consultar regras por data. As
+[permissões](../institutional-access.md) separam gestão e consulta.
+A pesquisa, o diagnóstico, a política de decisão e o frontend continuam
+a usar os contratos anteriores.
+
+O [guião local](../provision-review.md) foi ensaiado com dados fictícios.
+A conferência dos sete documentos reais pelo investigador e a integração com
+a pesquisa permanecem por realizar. Ver o [Momento 7](moments/moment-07.md).
+
+## Registo histórico · Incremento local de preparação da política v1.7
 
 Patch preparado sobre `7e10c3b7eac5e03b691f8bdfe46945b764627c6c` (PR #68):
 correções de M4/M5, rastreabilidade humana e separação por família/origem,

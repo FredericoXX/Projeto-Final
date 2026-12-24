@@ -1,5 +1,27 @@
 # Perfis, permissões e acesso institucional individual
 
+## Autorizações do registo de disposições
+
+A [API de evidência](../backend/app/api/routes/evidence.py) obtém a instituição
+da conta autenticada e revalida as permissões na transação. A gestão e a
+publicação em `/api/v1/evidence` exigem `documents.manage` (gestor de conteúdos).
+O catálogo experimental de `/api/v1/decision/catalog` conserva a permissão
+`institution.manage`. A matriz de papéis permanece inalterada.
+
+A [consulta de uma versão](../backend/app/services/evidence_service.py)
+exige autenticação. Uma disposição só fica disponível quando o documento está
+ativo e o papel é autorizado tanto na publicação como na consulta. O serviço
+exclui as relações que refiram uma disposição inacessível e as competências
+sem fonte visível. Uma referência direta sem acesso responde como inexistente.
+A consulta omite a conta que confirmou o texto e os papéis do documento.
+O histórico de gestão conserva os valores originais para auditoria.
+
+Os [testes de integração](../backend/tests/test_evidence_api.py) cobrem
+o acesso cruzado, a revogação posterior e a não divulgação indireta. A entrada
+pública e a alteração das regras de pesquisa ficam para um momento posterior.
+
+## Enquadramento do acesso individual
+
 Fonte canónica da matriz de permissões, da associação de identidade externa e
 da consulta preparatória dos próprios pedidos académicos. Descreve o que está
 **implementado** e o que está apenas **preparado**; as duas coisas estão

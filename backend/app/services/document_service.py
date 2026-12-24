@@ -24,6 +24,7 @@ from app.models.user import User
 from app.schemas.document import DocumentCreate, DocumentUpdate
 from app.services import authorization_service, message_source_service
 from app.services.institution_service import get_institution
+from app.services.provision_guard import ensure_unreferenced
 from app.storage.base import DocumentStorage
 
 logger = logging.getLogger(__name__)
@@ -288,6 +289,7 @@ def delete_document(
         # Verificado sob os locks: nenhuma fonte pode ser persistida em
         # paralelo para estas versões (a revalidação bloqueia nas mesmas
         # linhas). O histórico auditável nunca é destruído.
+        ensure_unreferenced(db, manager.institution_id, locked_document.id)
         if message_source_service.is_document_referenced(
             db,
             document_id=locked_document.id,

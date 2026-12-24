@@ -12,6 +12,12 @@ from app.models.decision_record import DecisionRecord  # noqa: F401
 from app.models.document import Document  # noqa: F401
 from app.models.document_chunk import DocumentChunk  # noqa: F401
 from app.models.document_version import DocumentVersion  # noqa: F401
+from app.models.evidence import (  # noqa: F401
+    EvidenceConfiguration,
+    Provision,
+    ProvisionRelation,
+    ServiceCatalog,
+)
 from app.models.institution import Institution  # noqa: F401
 from app.models.message import Message  # noqa: F401
 from app.models.message_source import MessageSource  # noqa: F401
