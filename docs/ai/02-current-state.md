@@ -16,7 +16,7 @@ modelo, tempos limite e tentativas efetivos, separados do plano
 (`policy_v1_runtime_config_2`). Divergências impedem recolhas formais; ensaios
 de desenvolvimento registam-nas. Relatórios anteriores continuam legíveis,
 com os valores não registados identificados como desconhecidos.
-M8 e M9 são também discriminadas por estrato e família dentro do estrato;
+As métricas M8 e M9 são também discriminadas por estrato e família dentro do estrato;
 grupos sem casos atribuíveis ficam como não medidos. O novo exportador de
 material de anotação lê o corpus admissível completo por caso numa transação
 só de leitura e escapa os títulos documentais.
@@ -37,9 +37,13 @@ terminou com sucesso em Linux.
 Depois da integração, a 25-12-2026, a bateria completa do backend foi repetida em
 Windows sobre `97f600e`: 3 013 testes aprovados, sem falhas nem testes ignorados,
 com Python 3.12.10 e PostgreSQL 17.10. Foi executada em seis partes paralelas, cada
-uma com a sua base de dados temporária, e não numa só execução. `ruff check` e
-`mypy app` passaram. O frontend não foi verificado. A falha intermitente de
-carregamentos simultâneos, descrita no Momento 8, não ocorreu, mas não foi corrigida.
+uma com a sua base de dados temporária, e não numa só execução. Os relatórios JUnit
+das seis partes estão em `bateria-windows-97f600e.zip`, na biblioteca do projeto e
+fora do repositório (SHA-256
+`196c94f972c684106fb9188438d9ce986daa3e455a98a3a67367089b8009c7d9`). `ruff check` e
+`mypy app` passaram, segundo o responsável pela execução, sem registo arquivado. O
+frontend não foi verificado. A falha intermitente de carregamentos simultâneos,
+descrita no Momento 8, não ocorreu, mas não foi corrigida.
 
 ## Correções de segurança · PR #74
 
@@ -108,10 +112,26 @@ no Momento 8; a conferência dos documentos reais continua pendente.
 
 ## Trabalho não integrado · Momento 9
 
-Segundo informação do investigador, implementado numa cópia na nuvem sobre
-`330b123`, sem commit nem PR. C1 a C4 corrigidos e revistos; falta decidir C3a
-(parte de C3) e aguarda-se a verificação do Codex. Não integra a `main`.
-A atualização da base e a resolução de eventuais conflitos ficam para essa cópia.
+Estado reportado a 25-12-2026, 05:00 UTC, pelos responsáveis pela implementação e
+pela revisão. Não foi verificado nesta atualização. O trabalho está implementado
+sobre `330b12318a42b129bfc374795354ceb4a93b08f2`, sem commit nem PR, e não integra a
+`main`.
+
+- **C1, C2 e C4:** cumpridas e confirmadas por revisão independente.
+- **C3:** a mesma revisão considerou-a cumprida só em parte. Os 17 casos identificados
+  estavam corrigidos, mas a repartição de competências entre vários serviços podia
+  variar com a resposta (C3a). Foi recomendada a correção de C3a antes do commit.
+- **C3a:** corrigida depois. Uma segunda revisão independente do código, terminada às
+  04:58 UTC, considerou C3 cumprida e não encontrou impeditivos.
+
+Os pareceres `parecer-c1-c4-momento-09.md` e `parecer-c3a-momento-09.md` estão na
+biblioteca do projeto, fora do repositório.
+
+A atualização da base tem de considerar a referência
+`97f600eefb0a2cc28ec910f0c34efb88c43c4d1d`, incluindo os PR #74 e #75, com autorização
+e verificação de compatibilidade. Foi reportada como em curso numa cópia separada e
+não está concluída. Continuam pendentes a conferência dessa junção e a verificação do
+Codex. O commit, o PR e o merge dependem de autorização.
 
 ## Estado da avaliação científica
 
