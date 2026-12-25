@@ -2,12 +2,42 @@
 
 ## Referência publicada · 25-12-2026
 
-Estado observado no GitHub: `main` em
-`97f600eefb0a2cc28ec910f0c34efb88c43c4d1d` (merge do
-[PR #75](https://github.com/FredericoXX/Projeto-Final/pull/75)).
+Estado observado no GitHub a 25-12-2026: `main` em
+`4513124cc637f70a88fc52f5c3f80b0aa7cea88c` (merge do
+[PR #77](https://github.com/FredericoXX/Projeto-Final/pull/77)), antes da integração
+desta atualização documental.
 Os registos históricos abaixo conservam as respetivas referências e datas.
 As contagens de testes são resultados reportados nos PRs, não novas execuções,
-salvo a bateria em Windows sobre `97f600e`, identificada na secção seguinte.
+salvo a bateria em Windows sobre `97f600e` e a CI do PR #77, identificadas nas
+secções respetivas.
+
+## Correções da avaliação da política v1.7 · PR #77
+
+Integrado em `4513124cc637f70a88fc52f5c3f80b0aa7cea88c`, sobre `97f600e`. Corrige dois
+defeitos encontrados na revisão do PR #75.
+
+- **Coerência da configuração.** Um relatório com valores efetivos diferentes do plano
+  e sem divergências declaradas podia ser aceite, mesmo na reanálise formal, se os
+  digests fossem recalculados. As divergências passam a ser recalculadas a partir dos
+  valores registados, e o plano registado tem de coincidir com a configuração da
+  avaliação. Um relatório incoerente é recusado.
+- **Exportação do material de anotação.** O pacote é escrito num diretório temporário,
+  relido e comparado antes de receber o nome final. Uma falha de escrita termina com o
+  código 4 e a exportação pode ser repetida.
+
+Limitações: numa interrupção abrupta, ou se a limpeza falhar, pode sobrar o diretório
+temporário, e uma falha de limpeza não é comunicada. A publicação por renomeação não
+garante a durabilidade perante uma falha elétrica ou do sistema de ficheiros.
+
+Não altera a política operacional nem a aplicabilidade de `gap_declared` em M7, e não
+constitui resultado experimental.
+
+Verificação a 25-12-2026: a
+[CI do PR](https://github.com/FredericoXX/Projeto-Final/actions/runs/51728225132/job/159910857027),
+em Linux, passou no commit `e57156031542e841da139d836d837a9843897e30`, com 3 021
+testes de backend aprovados. O conteúdo desse commit é igual ao de `4513124`. Em
+Windows, foram reportados 343 testes da política aprovados com estas alterações; a
+bateria completa não foi repetida nesse ambiente.
 
 ## Avaliação da política v1.7 · PR #75
 
@@ -34,10 +64,11 @@ correção. Os 335 testes da política passaram.
 O [CI do PR](https://github.com/FredericoXX/Projeto-Final/actions/runs/51722462643/job/159892141010)
 terminou com sucesso em Linux.
 
-Depois da integração, a 25-12-2026, a bateria completa do backend foi repetida em
-Windows sobre `97f600e`: 3 013 testes aprovados, sem falhas nem testes ignorados,
-com Python 3.12.10 e PostgreSQL 17.10. Foi executada em seis partes paralelas, cada
-uma com a sua base de dados temporária, e não numa só execução. Os relatórios JUnit
+Depois da integração do PR #75, a 25-12-2026, a bateria completa do backend foi
+repetida em Windows sobre `97f600e`, sem as correções do PR #77: 3 013 testes
+aprovados, sem falhas nem testes ignorados, com Python 3.12.10 e PostgreSQL 17.10.
+Foi executada em seis partes paralelas, cada uma com a sua base de dados temporária,
+e não numa só execução. Os relatórios JUnit
 das seis partes estão em `bateria-windows-97f600e.zip`, na biblioteca do projeto e
 fora do repositório (SHA-256
 `196c94f972c684106fb9188438d9ce986daa3e455a98a3a67367089b8009c7d9`). `ruff check` e
@@ -127,11 +158,11 @@ sobre `330b12318a42b129bfc374795354ceb4a93b08f2`, sem commit nem PR, e não inte
 Os pareceres `parecer-c1-c4-momento-09.md` e `parecer-c3a-momento-09.md` estão na
 biblioteca do projeto, fora do repositório.
 
-A atualização da base tem de considerar a referência
-`97f600eefb0a2cc28ec910f0c34efb88c43c4d1d`, incluindo os PR #74 e #75, com autorização
-e verificação de compatibilidade. Foi reportada como em curso numa cópia separada e
-não está concluída. Continuam pendentes a conferência dessa junção e a verificação do
-Codex. O commit, o PR e o merge dependem de autorização.
+A atualização da base para `97f600e`, que inclui os PR #74 e #75, foi reportada como em
+curso numa cópia separada e não está concluída. A base final tem de incluir também o
+PR #77 e esta atualização documental. Falta concluir essa atualização, resolver o
+conflito em `02-current-state.md`, executar os testes de regressão e obter a
+verificação independente. O commit, o PR e o merge dependem de autorização.
 
 ## Estado da avaliação científica
 
