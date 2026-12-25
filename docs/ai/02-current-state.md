@@ -1,5 +1,37 @@
 # Estado atual
 
+## Momento 9 · Diagnóstico do pedido e da evidência · 25-12-2026
+
+Alterações do ramo `feat/moment-09-phase-3`, com base na `main` em
+`a65a8d4ac610a197558b06fc1b3186cec4ad9218`. A integração depende da revisão do Pull Request.
+O [relatório](../relatorios/moment-09-verification.md) identifica o estado
+testado.
+
+O [diagnóstico](../document-core.md#diagnóstico-momento-9) é um serviço interno, sem rota
+e sem persistência. Responde às questões D1 e D2 e à dependência do Momento 8 com uma base
+para a competência e um [registo de acesso](../institutional-access.md#recusas-e-pol-00)
+separado. A revisão `d1a9e4c7b052` acrescenta procedimentos e assuntos reservados às
+configurações, que têm de ser [publicadas de novo](../provision-review.md#publicar-procedimentos-e-assuntos-reservados)
+para poderem ser diagnosticadas. As rotas e o frontend mantêm os contratos anteriores.
+Ver o [Momento 9](moments/moment-09.md).
+
+Depois da revisão independente foram corrigidos os falsos serviços únicos, a grafia dos
+valores e o registo neutro. A regra do Momento 8 mudou em dois pontos, Q1 e
+[P2](moments/moment-09.md#p1-e-p2--dúvidas-e-datas-de-início). As
+[decisões](moments/moment-09.md#decisões-após-a-revisão-independente) indicam também as
+condições para ativar POL-00 e POL-02.
+
+Ficam por resolver:
+
+- a conferência independente de P1 e P2 e a autorização de integração;
+- as relações restritas por verificar, que ainda permitem um serviço único sem fundamento e
+  impedem a ativação de POL-02;
+- as propostas F2 e F3, aprovadas mas por implementar, na Fase 4;
+- a escolha da ação, POL-00 e a [contradição C](moments/moment-09.md#contradições-encontradas), na Fase 4;
+- a qualidade das estimativas com um modelo real, ainda não medida;
+- os pontos do Momento 8 sobre divulgação indireta, limite de pedidos, falha em Windows,
+  documentos reais e E1–E5.
+
 ## Referência publicada · 25-12-2026
 
 Estado observado no GitHub a 25-12-2026: `main` em
@@ -141,12 +173,11 @@ consulta e o catálogo de competências documentadas. Ver
 e [guião](../provision-review.md). A integração posterior da pesquisa ocorreu
 no Momento 8; a conferência dos documentos reais continua pendente.
 
-## Trabalho não integrado · Momento 9
+## Registo histórico · Revisões do Momento 9 antes do commit
 
 Estado reportado a 25-12-2026, 05:00 UTC, pelos responsáveis pela implementação e
-pela revisão. Não foi verificado nesta atualização. O trabalho está implementado
-sobre `330b12318a42b129bfc374795354ceb4a93b08f2`, sem commit nem PR, e não integra a
-`main`.
+pela revisão, quando o trabalho estava sobre `330b12318a42b129bfc374795354ceb4a93b08f2`.
+O estado atual está na [secção do Momento 9](#momento-9--diagnóstico-do-pedido-e-da-evidência--25-12-2026).
 
 - **C1, C2 e C4:** cumpridas e confirmadas por revisão independente.
 - **C3:** a mesma revisão considerou-a cumprida só em parte. Os 17 casos identificados
@@ -157,12 +188,6 @@ sobre `330b12318a42b129bfc374795354ceb4a93b08f2`, sem commit nem PR, e não inte
 
 Os pareceres `parecer-c1-c4-momento-09.md` e `parecer-c3a-momento-09.md` estão na
 biblioteca do projeto, fora do repositório.
-
-A atualização da base para `97f600e`, que inclui os PR #74 e #75, foi reportada como em
-curso numa cópia separada e não está concluída. A base final tem de incluir também o
-PR #77 e esta atualização documental. Falta concluir essa atualização, resolver o
-conflito em `02-current-state.md`, executar os testes de regressão e obter a
-verificação independente. O commit, o PR e o merge dependem de autorização.
 
 ## Estado da avaliação científica
 

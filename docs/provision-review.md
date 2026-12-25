@@ -13,7 +13,7 @@ separados dos testes automáticos e da avaliação da dissertação.
    repositório**. Manter os originais e as notas também fora da árvore Git.
 2. Em `backend/`, com o ambiente virtual ativo e a ligação apontada à base
    de conferência, executar `alembic upgrade head` e `alembic current`.
-   A revisão esperada é `c936e1f0a7b4` (Momento 8).
+   A revisão esperada é `d1a9e4c7b052` (Momento 9).
    Iniciar a aplicação com `python -m uvicorn app.main:app --host 127.0.0.1`.
 3. Abrir [a documentação interativa local](http://127.0.0.1:8000/docs).
    Usar `POST /api/v1/auth/login` e autorizar a sessão local de
@@ -173,14 +173,57 @@ imutáveis, pelo que não se acrescentam fragmentos a uma versão existente.
    ser consultados sem conta, em `PATCH /documents/{document_id}`.
 2. Obter a versão em `GET /evidence/configurations/{number}`.
 3. Enviar em `POST /evidence/configurations` um corpo com `provision_ids` (os
-   valores `id` de `provisions`) e com `relations`, `services`, `material_facts` e
-   `max_alternatives` copiados sem alterações.
+   valores `id` de `provisions`) e com `relations`, `services`, `material_facts`,
+   `max_alternatives`, `procedures` e `restricted_subjects` copiados sem alterações.
 4. Confirmar que foi criada uma versão com número novo e repetir a pesquisa.
 
 A nova versão usa o texto, os papéis e os metadados **atuais**. Se uma disposição
 tiver sido revista depois da publicação anterior, a alteração é incluída. Se
 estiver em rascunho ou o documento estiver inativo, a publicação é recusada com
 `409`. A versão anterior mantém-se para auditoria.
+
+### Publicar procedimentos e assuntos reservados
+
+O diagnóstico exige pelo menos um procedimento na versão publicada. São dois campos
+opcionais do corpo de `POST /evidence/configurations`. Os valores são fictícios:
+
+```json
+{
+  "material_facts": ["phase"],
+  "procedures": [{
+    "code": "enrollment",
+    "label": "Inscrição",
+    "domain": "academic",
+    "matters": ["enrollment"],
+    "facts": [{
+      "code": "phase",
+      "label": "Fase",
+      "options": ["1", "2", "3"],
+      "safe_supply": "yes"
+    }]
+  }],
+  "restricted_subjects": [{
+    "code": "other_person",
+    "label": "Dados de outra pessoa",
+    "roles": ["staff"]
+  }]
+}
+```
+
+- `matters` usa os mesmos valores do campo `matter` dos serviços.
+- Os factos seguem a ordem em que seriam pedidos e têm de constar de `material_facts`.
+- `options` enumera todas as respostas possíveis, sem repetir um valor com outra grafia.
+- Cada facto e valor do âmbito (`scope`) de uma disposição tem de constar das `options` de
+  um procedimento. Os de um serviço, e da disposição que o prova, têm de constar de todos
+  os procedimentos com o seu `matter`. A grafia tem de ser a mesma: `Norte` e `norte` não
+  passam. Caso contrário, a publicação é recusada com 422 e indica o facto.
+- Uma versão já publicada que não cumpra continua pesquisável. Só o diagnóstico fica
+  indisponível, até ser publicada uma versão corrigida.
+- `safe_supply` indica se o requerente conhece o facto e o pode indicar sem expor
+  informação reservada: `yes`, `no` ou `undetermined`.
+- `roles` enumera os papéis autorizados. Uma lista vazia não autoriza ninguém, e o
+  público nunca é autorizado. A designação do assunto é enviada ao modelo e não pode
+  descrever um documento restrito.
 
 ### Interpretar a avaliação
 

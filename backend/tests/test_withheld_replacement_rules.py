@@ -115,11 +115,11 @@ def test_competence_is_only_affirmed_when_missing_evidence_cannot_change_it() ->
         ({"intervention_kind": "determination"}, {}),
         ({"scope": {"phase": "1"}}, {}),
         ({"scope": {"phase": "3", "level": "x"}}, {}),
-        ({"status": "unverified"}, {}),
         ({"valid_until": DAY - timedelta(days=1)}, {}),
         ({"valid_from": DAY + timedelta(days=1)}, {}),
         ({}, {"scope": {"phase": "1"}}),
         ({}, {"effective_until": DAY - timedelta(days=1)}),
+        ({}, {"effective_from": DAY + timedelta(days=1)}),
     ],
 )
 def test_irrelevant_proof_does_not_invalidate_a_single_service(
@@ -138,6 +138,52 @@ def test_irrelevant_proof_does_not_invalidate_a_single_service(
         view.services = active.services[:1]
     result = assess(view, _query("act"), (), active).competence
     assert (result.status, result.services) == ("documented_one_service", ["a"])
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+@pytest.mark.parametrize(
+    ("dates", "counts"),
+    [
+        ({"effective_from": DAY}, True),
+        ({"effective_from": DAY + timedelta(days=1)}, False),
+        # Sem «effective_from», um aviso começa na publicação.
+        ({"effective_from": None, "published_on": DAY}, True),
+        ({"effective_from": None, "published_on": DAY + timedelta(days=1)}, False),
+    ],
+)
+def test_proof_to_verify_only_counts_from_its_start(
+    dates: dict, counts: bool, restricted: bool
+) -> None:
+    own, other = _item(), _item(evidence_status="unverified", **dates)
+    active = _config(own, other)
+    active.services = [_proof(own.id, "a"), _proof(other.id, "b")]
+    view = active
+    if restricted:
+        view = _config(own)
+        view.services = active.services[:1]
+    result = assess(view, _query("act"), (), active).competence
+    assert result.services == ([] if counts else ["a"])
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+def test_entry_to_verify_only_counts_when_restricted(restricted: bool) -> None:
+    """Regra do Momento 8 alterada no Momento 9 (Q1): a entrada restrita passa a contar."""
+    own, other = _item(), _item()
+    active = _config(own, other)
+    active.services = [
+        _proof(own.id, "a"),
+        _proof(other.id, "b").model_copy(update={"status": "unverified"}),
+    ]
+    view = active
+    if restricted:
+        view = _config(own)
+        view.services = active.services[:1]
+    result = assess(view, _query("act"), (), active).competence
+    if restricted:
+        assert (result.status, result.reason) == ("not_documented", "missing_proof")
+        assert result.services == [] and result.proofs == []
+    else:
+        assert (result.status, result.services) == ("documented_one_service", ["a"])
 
 
 @pytest.mark.parametrize("authority", ["documented", "unverified"])

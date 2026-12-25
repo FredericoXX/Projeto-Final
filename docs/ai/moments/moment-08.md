@@ -198,6 +198,8 @@ aprovado. Depois da segunda revisão, decidiu em 24-12-2026 (Cabo Verde):
 | R2 · Motivo e provas | `missing_proof`, sem apresentar a prova visível em `evaluate`. O gestor continua a consultar as provas na [versão publicada](../../provision-review.md) e na revisão das disposições. |
 | R1 · Relações restritas | Só afetam a norma visível se puderem aplicar-se ao pedido. A falta de informação não as afasta: uma alteração sem data, ou com a relação por verificar, deixa a norma `unverified`. |
 | R1 · Substituições | Mantém-se a regra da Fase 1. Uma substituição documentada e em efeito retira a anterior de vigor, seja qual for o âmbito da substituta. É uma substituição integral; uma mudança parcial regista-se como `amends`. |
+| Entradas restritas por verificar | Regra alterada em 25-12-2026, por decisão expressa do investigador no [Momento 9](moment-09.md#decisões-q1-a-q5). Uma entrada de competência restrita, relevante e por verificar passa a impedir um serviço único. As visíveis mantêm a regra em `evaluate`. |
+| Provas com início futuro | Regra alterada em 25-12-2026, por decisão expressa do investigador no [Momento 9](moment-09.md#p1-e-p2--dúvidas-e-datas-de-início). Uma prova por verificar que só vigora depois do dia do pedido deixa de impedir um serviço único, como já acontecia com uma já terminada. |
 | Divulgação indireta | Canais: factos, datas, versões e tipos de intervenção do pedido. Risco aceite só para o protótipo. O seu tratamento é condição anterior à disponibilização pública. |
 | R4 | Limitação documentada, sem alterar a pesquisa. |
 

@@ -53,15 +53,34 @@ inativa recebe a mesma resposta, mas não é registada como recusa. O registo
 `access_refusals` guarda conta, papel, operação e fundamento, sem o identificador.
 As falhas de sessão pública ficam no log da aplicação, só com o fundamento.
 
-**Lacuna para a fase da política.** A regra POL-00 depende de saber se um elemento
-necessário ao pedido está vedado. A pesquisa não o pode indicar, porque não
-procura correspondências em conteúdo restrito. Uma lista vazia ou incompleta não
-prova uma restrição. Em `evaluate`, `not_documented` também não distingue uma prova
-restrita, uma prova por verificar e uma prova inexistente. O desenho do diagnóstico,
-no Momento 9 (Fase 3), tem de definir de onde vem essa informação e por que contrato
-chega à política, sem confundir uma recusa com insuficiência documental. A aplicação de
-POL-00, incluindo a via autorizada a indicar, pertence à Fase 4. É uma
-[dependência obrigatória](ai/moments/moment-08.md#dependência-obrigatória-do-momento-9).
+**Registo de acesso do diagnóstico.** A regra POL-00 depende de saber se um elemento
+necessário ao pedido está vedado. A pesquisa não o pode indicar, porque não procura
+correspondências em conteúdo restrito. O [Momento 9](ai/moments/moment-09.md) entrega essa
+informação num [registo próprio](../backend/app/services/access_record_service.py),
+separado do diagnóstico e preenchido só com recusas efetivas:
+
+| Fundamento | Quando existe |
+| --- | --- |
+| `explicit_reference` | O pedido refere diretamente uma disposição ativa que a conta não pode ver |
+| `restricted_subject` | O pedido cabe num assunto que a instituição reserva a outros papéis |
+| `institutional_source` | A fonte institucional recusou um registo necessário |
+
+Sem recusa, o valor é `not_established` e nunca «não». Uma pesquisa vazia, uma fonte
+inativa ou `not_documented` não são recusas. O registo não identifica o recurso.
+`explicit_reference` não pode ser comunicada ao requerente, porque a resposta a uma
+disposição vedada é igual à de uma inexistente. As recusas de contas ficam em
+`access_refusals`, com a operação `diagnosis`; as do público, só no log.
+
+Os assuntos reservados são [publicados pela instituição](provision-review.md#publicar-procedimentos-e-assuntos-reservados).
+O modelo só indica se o pedido cabe num deles; o backend decide o acesso pelo papel. Se
+o modelo não o reconhecer, falta o motivo da recusa, mas as fontes continuam protegidas.
+A aplicação de POL-00, incluindo a via autorizada a indicar, pertence à Fase 4.
+
+**Competência com fontes restritas.** Se uma fonte restrita alterar o resultado da
+competência, o diagnóstico devolve um registo neutro, com a lacuna `undetermined`. Este
+código é interno. Tal como `explicit_reference`, não pode chegar ao requerente, a textos
+gerados ou a registos que este consulte. É uma das
+[dependências da Fase 4](ai/moments/moment-09.md#dependências-obrigatórias-da-fase-4).
 
 ### Divulgação indireta
 

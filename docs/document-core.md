@@ -112,24 +112,67 @@ aplicar estas regras. O seu conteúdo não é pesquisado nem entra na resposta.
 **Serviço único.** Em `evaluate`, um serviço só é apresentado como único se nenhuma das
 provas seguintes, sobre o mesmo pedido, puder alterar essa conclusão:
 
-- uma prova restrita;
+- uma prova restrita, também quando a entrada do catálogo de serviços está por verificar;
 - uma prova visível, com data de início, cuja disposição está por verificar;
 - uma prova visível, com ou sem data de início, que uma relação não visível possa afetar.
 
 Caso contrário, a resposta é igual à de uma ausência total de prova: `not_documented`,
 `missing_proof`, sem serviços nem provas. Não contam:
 
-- uma prova sobre outra matéria, intervenção, âmbito ou data;
-- uma entrada do catálogo de serviços marcada como `unverified`;
+- uma prova sobre outra matéria, intervenção, âmbito ou data, incluindo uma disposição que
+  ainda não começou a vigorar, mesmo que esteja por verificar;
+- uma entrada visível do catálogo de serviços marcada como `unverified`;
 - uma prova cujo âmbito depende de um facto que o pedido não indica.
 
 Nos dois últimos casos, a resposta pode indicar um serviço único sem assinalar a
-incerteza. Ver as [questões D1 e D2](ai/moments/moment-08.md#questões-obrigatórias-d1-e-d2) e
-a [dependência do Momento 9](ai/moments/moment-08.md#dependência-obrigatória-do-momento-9).
+incerteza. `evaluate` mantém este contrato. O [diagnóstico](#diagnóstico-momento-9) assinala
+a incerteza quando a prova é visível. A regra das entradas restritas por verificar foi
+[alterada no Momento 9](ai/moments/moment-09.md#decisões-q1-a-q5).
 
 A publicação não muda as respostas de `/ask` ou `/decide`. Ver o
 [guião de conferência](provision-review.md), o
 [esquema](database.md) e as [permissões](institutional-access.md).
+
+### Diagnóstico (Momento 9)
+
+O [serviço de diagnóstico](../backend/app/services/diagnosis_service.py) descreve um pedido
+e a sua evidência para a futura política. Não escolhe uma ação, não é guardado e nenhuma
+rota o devolve. Devolve dois [objetos](../backend/app/schemas/diagnosis.py) separados:
+
+- o **diagnóstico**, com vigência, precedência, suficiência, conflito e ambiguidade, os
+  factos em falta, as intervenções, a competência e a base de cada valor;
+- o **registo de acesso**, só com [recusas efetivas](institutional-access.md#recusas-e-pol-00).
+
+| Etapa | Quem a faz |
+| --- | --- |
+| 1. Afirmações, factos declarados, interpretações e assuntos reservados | Modelo, só com códigos publicados |
+| 2. Autorização e pesquisa das afirmações permitidas | Backend |
+| 3. O que cada fonte admitida afirma | Modelo |
+| 4. Suficiência, conflito, precedência e apoio sob cada resposta | [Regras](../backend/app/services/diagnosis_rules.py) |
+| 5. Tipos de intervenção e formas de responder sem perguntar | Modelo |
+| 6. Competência | [Regras](../backend/app/services/diagnosis_competence.py) |
+| 7. Nova confirmação do acesso | Backend |
+
+A transação termina antes de cada chamada ao modelo. Se o acesso mudar entretanto, o
+diagnóstico é descartado. Uma saída inválida é uma falha técnica com código próprio, e
+nunca um valor do diagnóstico.
+
+**Competência.** Os quatro estados mantêm-se. A base indica a distribuição (`single`,
+`split`, `tied`, `partial`, `none` ou `undetermined`), a conclusão (`settled` ou `open`) e
+as lacunas. Um serviço só é apresentado como único se nenhuma resposta plausível e nenhuma
+prova visível por verificar puder alterar essa conclusão. As respostas incluem as opções
+configuradas de todos os factos em falta. Uma relação visível que possa afetar a prova
+conta como dúvida, tal como uma prova visível, com ou sem data de início, que uma relação
+não visível possa afetar. Várias interpretações em aberto impedem um serviço único. Se uma fonte
+restrita alterar algum resultado, o registo inteiro fica `undetermined`, sem explicação.
+`settled` não afirma que não exista outra prova.
+
+**Valores dos factos.** A comparação ignora maiúsculas e espaços repetidos, sem outras
+equivalências. Os âmbitos publicados têm de usar as
+[opções dos procedimentos](provision-review.md#publicar-procedimentos-e-assuntos-reservados).
+Uma versão publicada antes desta exigência continua pesquisável, mas não pode ser
+diagnosticada se não a cumprir. As decisões e os limites estão no
+[Momento 9](ai/moments/moment-09.md).
 
 ## Objetivo da fase
 

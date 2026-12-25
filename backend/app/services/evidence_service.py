@@ -26,16 +26,19 @@ from app.schemas.evidence import (
     Configuration,
     Inquiry,
     Instrument,
+    Procedure,
     ProvisionRead,
     Publication,
     PublishedProvision,
     Relation,
+    RestrictedSubject,
     Version,
 )
 from app.services.access_context import AccessContext, AuthenticatedAccess
 from app.services.authorization_service import revalidate_actor
 from app.services.document_chunking_service import chunk_text
 from app.services.evidence_rules import assess
+from app.services.fact_values import uncovered
 from app.services.provision_service import manager
 
 
@@ -103,6 +106,11 @@ def publish(db: Session, user: User, data: Publication) -> Version:
     # O lock exclusivo da instituição serializa a numeração e a revisão concorrente.
     actor = manager(db, user, writing=True)
     items = _snapshot(db, actor, data)
+    # Só o gestor, que já vê estas fontes, recebe o erro.
+    if missing := uncovered(data.procedures, [p for p, _ in items], data.services):
+        raise ValidationError(
+            f"Every scope value must be an option of its procedures, spelled alike: {missing}."
+        )
     previous = db.scalar(
         select(func.max(EvidenceConfiguration.version)).where(
             EvidenceConfiguration.institution_id == actor.institution_id
@@ -115,6 +123,8 @@ def publish(db: Session, user: User, data: Publication) -> Version:
         provisions=[p.model_dump(mode="json") for p, _ in items],
         material_facts=data.material_facts,
         max_alternatives=data.max_alternatives,
+        procedures=[p.model_dump(mode="json") for p in data.procedures],
+        restricted_subjects=[s.model_dump(mode="json") for s in data.restricted_subjects],
     )
     db.add(config)
     db.flush()
@@ -190,6 +200,10 @@ def load(db: Session, institution_id: UUID, number: int) -> Configuration:
         **Version.model_validate(config).model_dump(),
         material_facts=config.material_facts,
         max_alternatives=config.max_alternatives,
+        procedures=[Procedure.model_validate(p) for p in config.procedures],
+        restricted_subjects=[
+            RestrictedSubject.model_validate(s) for s in config.restricted_subjects
+        ],
         provisions=[PublishedProvision.model_validate(p) for p in config.provisions],
         relations=[Relation.model_validate(link) for link in links],
         services=[Competency.model_validate(s) for s in services],
