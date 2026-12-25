@@ -72,6 +72,11 @@ class Institution(Base):
         nullable=False,
     )
 
+    # Fuso IANA que define a data de referência na pesquisa por disposição.
+    timezone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="UTC", server_default="UTC"
+    )
+
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # Destino humano default da instituição, usado pelo encaminhamento E1

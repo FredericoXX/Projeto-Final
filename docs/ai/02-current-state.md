@@ -1,5 +1,37 @@
 # Estado atual
 
+## Momento 8 · Pesquisa por disposição e acesso · 24-12-2026
+
+Observação local no ramo `feat/moment-08-phase-2`, sobre a `main` em
+`3658171ad122b9f1603fa73c10276bf37a3df9a5` (merge do Pull Request #71), com
+alterações sem commit. O [relatório](../relatorios/moment-08-verification.md)
+identifica o estado testado.
+
+A revisão `c936e1f0a7b4` acrescenta a [pesquisa por disposição](../document-core.md),
+o [acesso público](../institutional-access.md) de uma instituição por instalação e o
+fuso horário por instituição. As configurações do Momento 7 têm de ser
+[publicadas de novo](../provision-review.md) para serem pesquisáveis.
+`/ask`, `/decide`, `/retrieval/search` e o frontend mantêm os contratos e os
+filtros anteriores, com a data de referência em UTC. Ver o
+[Momento 8](moments/moment-08.md).
+
+Depois da segunda revisão independente, a competência mantém os quatro estados
+aprovados e as relações restritas só afetam uma norma quando podem aplicar-se ao
+pedido. O [problema I1](../relatorios/moment-08-verification.md#correção-de-i1), encontrado
+na revisão final, foi corrigido localmente e a correção foi confirmada por revisão
+independente. A integração não está autorizada. Ficam por resolver:
+
+- a [dependência obrigatória do Momento 9](moments/moment-08.md#dependência-obrigatória-do-momento-9),
+  sobre prova restrita, por verificar e inexistente, em articulação com POL-00;
+- as [questões obrigatórias D1 e D2](moments/moment-08.md#questões-obrigatórias-d1-e-d2) do
+  Momento 9, sobre a distribuição das competências e a prova incompleta;
+- antes da disponibilização pública, a
+  [divulgação indireta](../institutional-access.md#divulgação-indireta) e a limitação
+  de pedidos nas sessões públicas;
+- uma [falha intermitente em carregamentos simultâneos](../relatorios/moment-08-verification.md#falha-intermitente-em-windows),
+  só em Windows e já existente na `main`;
+- a conferência dos sete documentos reais e a avaliação E1–E5, não iniciadas nesta fase.
+
 ## Momento 7 · Disposições e catálogo · 24-12-2026
 
 Observação local no ramo `feat/moment-07-phase-1`, sobre a base

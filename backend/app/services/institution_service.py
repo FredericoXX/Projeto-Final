@@ -75,6 +75,7 @@ def create_institution(db: Session, data: InstitutionCreate) -> Institution:
         domain=data.domain,
         default_language=data.default_language,
         supported_languages=data.supported_languages,
+        timezone=data.timezone,
         is_active=data.is_active,
         human_support_name=data.human_support_name,
         human_support_email=data.human_support_email,

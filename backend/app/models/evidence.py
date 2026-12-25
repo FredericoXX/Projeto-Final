@@ -6,16 +6,19 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
+from app.models.document_chunk import SEARCH_VECTOR_SQL
 
 
 def _reference(field: str, table: str = "provisions") -> ForeignKeyConstraint:
@@ -91,6 +94,36 @@ class EvidenceConfiguration(Base):
     material_facts: Mapped[list[str]] = mapped_column(JSONB)
     max_alternatives: Mapped[int]
     provisions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
+class ProvisionFragment(Base):
+    """Texto confirmado preparado para pesquisa, criado com a publicação.
+
+    ``position`` percorre toda a configuração e torna a ordenação dos empates
+    igual quando a mesma seleção volta a ser publicada.
+    """
+
+    __tablename__ = "provision_fragments"
+    __table_args__ = (
+        UniqueConstraint("configuration_id", "position"),
+        _reference("configuration_id", "evidence_configurations"),
+        _reference("provision_id"),
+        Index("ix_provision_fragments_search_vector", "search_vector", postgresql_using="gin"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    institution_id: Mapped[UUID]
+    configuration_id: Mapped[UUID]
+    provision_id: Mapped[UUID]
+    position: Mapped[int]
+    title: Mapped[str]
+    locator: Mapped[str]
+    language: Mapped[str]
+    content: Mapped[str]
+    normalized_content: Mapped[str]
+    search_vector: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed(SEARCH_VECTOR_SQL, persisted=True)
+    )
 
 
 class ProvisionRelation(Base):

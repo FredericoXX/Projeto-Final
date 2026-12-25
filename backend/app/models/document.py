@@ -51,6 +51,11 @@ class Document(Base):
             "'user']::varchar[]",
             name="ck_documents_access_roles_allowed",
         ),
+        # Público e restrito por papel são estados incompatíveis.
+        CheckConstraint(
+            "NOT is_public OR cardinality(access_roles) = 0",
+            name="ck_documents_public_without_roles",
+        ),
         # Consultas administrativas típicas: documentos ativos e/ou de
         # fonte oficial de uma instituição.
         Index("ix_documents_institution_id_is_active", "institution_id", "is_active"),
@@ -102,6 +107,12 @@ class Document(Base):
         nullable=False,
         default=list,
         server_default=text("'{}'::varchar[]"),
+    )
+
+    # Autoriza a consulta sem conta. Falso por omissão: uma lista de papéis
+    # vazia dá acesso às contas da instituição, nunca ao público.
+    is_public: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     # Metadados opcionais para o registo de disposições (sem preencher o histórico).

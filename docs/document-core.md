@@ -59,6 +59,74 @@ disposições autorizadas. A resposta contém os motivos da classificação.
   identificado quando for único. Competência repartida e empate entre serviços
   completos partilham `documented_several_services` com motivos diferentes.
 
+### Pesquisa por disposição (Momento 8)
+
+| Operação sob `/api/v1` | Contrato |
+| --- | --- |
+| `POST /evidence/search` | Pesquisa com conta. Aceita `query`, `language`, `top_k` (1 a 20), `facts` e `reference_date`. |
+| `POST /public/sessions` | Abre uma sessão pública e devolve o código uma única vez. |
+| `POST /public/search` | Pesquisa sem conta, com o código em `X-Public-Session`. Não aceita data nem instituição. |
+
+A [pesquisa](../backend/app/services/provision_search_service.py) usa sempre a
+última configuração publicada e segue esta ordem.
+
+1. Determina que disposições o requerente pode ver, na publicação e agora.
+2. Pesquisa apenas os fragmentos dessas disposições, com o
+   [método lexical existente](../backend/app/retrieval/provisions.py): mesmo
+   plano, elegibilidade e pontuação.
+3. Junta os fragmentos por disposição e aplica `top_k` às disposições. Cada uma
+   é devolvida uma vez, com o texto inteiro.
+4. Acrescenta em cadeia as disposições visíveis que substituem ou alteram as
+   encontradas. Têm `origin: related` e não contam para `top_k`.
+5. Assinala a vigência e o motivo de cada disposição. Uma norma fora de vigor
+   é devolvida e não excluída.
+
+Cada resultado indica a disposição, a versão e as páginas da fonte, as datas, o
+âmbito e o estado. A resposta indica a versão da configuração e a data de
+referência, que por omissão é a data civil no fuso da instituição.
+
+**Sem fragmentos.** Se a última configuração não os tiver, ou se não houver
+configuração, a resposta é `503`. Não se confunde com uma lista vazia, que indica
+ausência de resultados, nem se recorre a uma versão anterior.
+
+**Relação restrita.** Uma relação que o requerente não pode ver pode afetar uma norma
+visível. O mesmo se aplica, para todas as contas, se o documento que a contém tiver sido
+desativado. Nesse caso, a norma passa a `unverified` com o motivo `unverified_evidence`,
+na pesquisa e em `evaluate`. É a mesma resposta de uma norma com prova por verificar,
+incluindo `evidence_status`. Um código próprio revelaria a restrição. Se a norma não tiver
+data de início, já era `unverified` e mantém o motivo `unknown_start`.
+
+| Relação restrita | Norma visível |
+| --- | --- |
+| `replaces` documentada e em efeito | `unverified`, com motivo neutro |
+| `replaces` sem prova, sem data ou futura | Avaliação normal, como numa substituição visível |
+| `amends` que pode aplicar-se ao pedido | `unverified`, com motivo neutro |
+| `amends` com autoridade, data, factos ou prova por esclarecer | `unverified`, com motivo neutro |
+| `amends` futura, ou de fonte comprovadamente fora do âmbito, caducada, substituída ou ainda não em vigor | Avaliação normal |
+| `refers_to` documentada com prevalência | Como `amends`, para a norma que cede |
+| `refers_to` sem prevalência, ou sem prova | Avaliação normal |
+
+O âmbito e as datas da fonte restrita são lidos na configuração publicada, só para
+aplicar estas regras. O seu conteúdo não é pesquisado nem entra na resposta.
+
+**Serviço único.** Em `evaluate`, um serviço só é apresentado como único se nenhuma das
+provas seguintes, sobre o mesmo pedido, puder alterar essa conclusão:
+
+- uma prova restrita;
+- uma prova visível, com data de início, cuja disposição está por verificar;
+- uma prova visível, com ou sem data de início, que uma relação não visível possa afetar.
+
+Caso contrário, a resposta é igual à de uma ausência total de prova: `not_documented`,
+`missing_proof`, sem serviços nem provas. Não contam:
+
+- uma prova sobre outra matéria, intervenção, âmbito ou data;
+- uma entrada do catálogo de serviços marcada como `unverified`;
+- uma prova cujo âmbito depende de um facto que o pedido não indica.
+
+Nos dois últimos casos, a resposta pode indicar um serviço único sem assinalar a
+incerteza. Ver as [questões D1 e D2](ai/moments/moment-08.md#questões-obrigatórias-d1-e-d2) e
+a [dependência do Momento 9](ai/moments/moment-08.md#dependência-obrigatória-do-momento-9).
+
 A publicação não muda as respostas de `/ask` ou `/decide`. Ver o
 [guião de conferência](provision-review.md), o
 [esquema](database.md) e as [permissões](institutional-access.md).

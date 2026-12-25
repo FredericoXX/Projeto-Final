@@ -17,8 +17,67 @@ A consulta omite a conta que confirmou o texto e os papéis do documento.
 O histórico de gestão conserva os valores originais para auditoria.
 
 Os [testes de integração](../backend/tests/test_evidence_api.py) cobrem
-o acesso cruzado, a revogação posterior e a não divulgação indireta. A entrada
-pública e a alteração das regras de pesquisa ficam para um momento posterior.
+o acesso cruzado, a revogação posterior e a não divulgação indireta.
+
+### Acesso público (Momento 8)
+
+`PUBLIC_INSTITUTION_ID` fixa a única instituição que a instalação serve sem
+conta. Sem valor, com um valor inválido ou com a instituição inativa, as rotas
+públicas respondem `503` com a mesma mensagem. O cliente não pode indicar a
+instituição.
+
+- `POST /api/v1/public/sessions` devolve um código aleatório, válido durante
+  `PUBLIC_SESSION_MINUTES`. A base de dados guarda apenas o seu resumo.
+- Um código em falta, inventado, expirado ou de outra instituição recebe a mesma
+  resposta `401`. O código não dá acesso às rotas das contas.
+- O público só vê disposições de documentos ativos com `is_public=true`, tanto na
+  publicação como na consulta. Marcar um documento como público exige uma nova
+  publicação. Retirar a marca tem efeito imediato.
+- Uma lista de papéis vazia autoriza as contas da instituição e não o público.
+
+| Documento | Conta com papel autorizado | Outra conta da instituição | Público |
+| --- | --- | --- | --- |
+| Com papéis indicados | Vê | Não vê | Não vê |
+| Sem papéis, `is_public=false` | Vê | Vê | Não vê |
+| Sem papéis, `is_public=true` | Vê | Vê | Vê |
+
+A aplicação não limita o número de pedidos. Uma instalação exposta à Internet
+precisa desse controlo no servidor de entrada.
+
+### Recusas e POL-00
+
+A autorização é aplicada antes da pesquisa, que nunca percorre conteúdo vedado.
+Há recusa efetiva quando uma conta indica em `evaluate` uma disposição existente
+que não pode ver. A resposta é igual à de um identificador inexistente. Uma fonte
+inativa recebe a mesma resposta, mas não é registada como recusa. O registo
+`access_refusals` guarda conta, papel, operação e fundamento, sem o identificador.
+As falhas de sessão pública ficam no log da aplicação, só com o fundamento.
+
+**Lacuna para a fase da política.** A regra POL-00 depende de saber se um elemento
+necessário ao pedido está vedado. A pesquisa não o pode indicar, porque não
+procura correspondências em conteúdo restrito. Uma lista vazia ou incompleta não
+prova uma restrição. Em `evaluate`, `not_documented` também não distingue uma prova
+restrita, uma prova por verificar e uma prova inexistente. O desenho do diagnóstico,
+no Momento 9 (Fase 3), tem de definir de onde vem essa informação e por que contrato
+chega à política, sem confundir uma recusa com insuficiência documental. A aplicação de
+POL-00, incluindo a via autorizada a indicar, pertence à Fase 4. É uma
+[dependência obrigatória](ai/moments/moment-08.md#dependência-obrigatória-do-momento-9).
+
+### Divulgação indireta
+
+Nenhuma resposta contém texto, identificadores ou metadados de uma fonte restrita.
+Ainda assim, quem comparar respostas pode deduzir que existe algo que não vê.
+
+| O que varia | O que se observa |
+| --- | --- |
+| Factos do pedido | A norma muda entre `applicable` e `unverified`; a competência, entre um serviço único e `not_documented` |
+| Data de referência | A mesma mudança, na data de efeito |
+| Versão da configuração | A mesma mudança, entre versões |
+| Tipos de intervenção | Um pedido mais amplo pode mostrar uma prova visível que o pedido simples omitiu |
+
+O público não escolhe a data nem a versão, mas pode variar os factos e comparar dias
+diferentes. O investigador aceitou este risco só para o desenvolvimento do protótipo.
+**A sua avaliação e tratamento são condição anterior à disponibilização pública.**
 
 ## Enquadramento do acesso individual
 
