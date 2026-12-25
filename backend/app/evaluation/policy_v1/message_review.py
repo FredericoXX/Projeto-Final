@@ -95,13 +95,15 @@ class _Item:
     required: tuple[str, ...]
 
 
-def _fence(text: str) -> str:
+def fence_for(text: str) -> str:
+    """Uma vedação de bloco de código mais longa do que qualquer ``~`` do texto."""
     longest = max((len(run) for run in re.findall(r"~+", text)), default=0)
     return "~" * max(3, longest + 1)
 
 
-def _verbatim(text: str) -> list[str]:
-    fence = _fence(text)
+def verbatim_block(text: str) -> list[str]:
+    """O texto exato num bloco de código Markdown, sem o alterar."""
+    fence = fence_for(text)
     return [f"{fence}text", text, fence, ""]
 
 
@@ -185,7 +187,7 @@ def _packet_section(packet: EvidencePacket, receivers: list[str]) -> list[str]:
             f"- oficial: {'sim' if passage.official_source else 'não'} · vigência: "
             f"{_date(passage.valid_from)} → {_date(passage.valid_until)}",
             "",
-            *_verbatim(passage.content),
+            *verbatim_block(passage.content),
         ]
     if packet.diagnostic.excluded:
         lines += ["Diagnóstico temporal (documentos excluídos apenas por validade):", ""]
@@ -255,7 +257,7 @@ def _material(
             lines += [
                 "Pedido:",
                 "",
-                *_verbatim(first.query),
+                *verbatim_block(first.query),
                 f"- Data de referência: {first.reference_date.isoformat()} · papel simulado: "
                 f"`{first.requester_role}` · idioma: `{first.language}`",
             ]
@@ -290,7 +292,7 @@ def _material(
                 lines += [f"Texto idêntico ao de {same}.", ""]
             else:
                 seen[item.reference.message_sha256] = item.review_item_id
-                lines += ["Mensagem (texto exato):", "", *_verbatim(outcome.message)]
+                lines += ["Mensagem (texto exato):", "", *verbatim_block(outcome.message)]
         lines += [f"### Evidência recebida pelas condições (execução {PRIMARY_RUN})", ""]
         for digest, packet in packets.items():
             receivers = [

@@ -508,9 +508,10 @@ INPUT_MUTATIONS: dict[str, tuple[str, Callable[[Any], None], int]] = {
         lambda r: r["config"]["thresholds"].update(kappa_minimum=0.5),
         5,
     ),
+    # Formato policy_v1_runtime_config_2: muda um valor efetivo, não a forma.
     "runtime-not-the-frozen-one": (
         "report",
-        lambda r: r["runtime"].update(answer_model="outro-modelo"),
+        lambda r: r["runtime"]["effective"]["answer_generator"].update(model="outro-modelo"),
         5,
     ),
     "archived-oracle-disagrees": (

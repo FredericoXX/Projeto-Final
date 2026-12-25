@@ -236,33 +236,46 @@ def _normalized(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
-def _differences(expected: Any, observed: Any, path: str, found: list[str]) -> None:
+def _differences(
+    expected: Any, observed: Any, path: str, found: list[str], added: list[str]
+) -> None:
+    """Caminhos em que ``observed`` difere de ``expected`` (``found``) e chaves que
+    só ``observed`` tem (``added``): métricas que o código da recolha não calculava."""
     if len(found) >= _MAX_DIFFERENCES:
         return
     if isinstance(expected, dict) and isinstance(observed, dict):
         for key in sorted(set(expected) | set(observed)):
-            if key not in expected or key not in observed:
+            if key not in observed:
                 found.append(f"{path}.{key}")
+            elif key not in expected:
+                if len(added) < _MAX_DIFFERENCES:
+                    added.append(f"{path}.{key}")
             else:
-                _differences(expected[key], observed[key], f"{path}.{key}", found)
+                _differences(expected[key], observed[key], f"{path}.{key}", found, added)
     elif isinstance(expected, list) and isinstance(observed, list):
         if len(expected) != len(observed):
             found.append(f"{path}[len]")
             return
         for index, (left, right) in enumerate(zip(expected, observed, strict=True)):
-            _differences(left, right, f"{path}[{index}]", found)
+            _differences(left, right, f"{path}[{index}]", found, added)
     elif expected != observed:
         found.append(path)
 
 
 def _reproduction(recomputed: Mapping[str, Any], archived: Mapping[str, Any]) -> dict[str, Any]:
     if archived == {"status": "not_computed_without_adjudication"}:
-        return {"status": "not_computed_at_collection", "differences": []}
+        return {"status": "not_computed_at_collection", "differences": [], "additions": []}
     found: list[str] = []
-    _differences(archived, _normalized(recomputed), "$", found)
+    added: list[str] = []
+    _differences(archived, _normalized(recomputed), "$", found, added)
+    # Tudo o que a recolha arquivou tem de ser reproduzido; métricas que só o
+    # código da análise calcula (por exemplo, M8/M9 por estrato, acrescentadas
+    # depois de c1fdfa5) são listadas à parte, sem mascarar uma divergência.
+    status = "differs" if found else "reproduced_with_additions" if added else "identical"
     return {
-        "status": "identical" if not found else "differs",
+        "status": status,
         "differences": found,
+        "additions": added,
         "compared": "metrics recomputed without human ratings against the archived metrics",
     }
 
@@ -424,8 +437,19 @@ def _verify_freeze(
         if sha256(recorded) != report.code_artifact_digests["config"]:
             _fail("provenance", "the recorded runtime configuration does not match its digest")
         checks["runtime_configuration"] = "verified_by_digest"
+        configuration = report.runtime_configuration
+        if configuration is None:
+            # Formato anterior: o timeout do gerador, as tentativas do gerador e
+            # do B1 e os retries do SDK não foram registados e ficam desconhecidos.
+            checks["runtime_plan_divergences"] = "not_recorded"
+            unverifiable.append("effective_runtime_configuration")
+        else:
+            checks["runtime_plan_divergences"] = (
+                "present" if configuration.plan_divergences else "none"
+            )
     else:
         checks["runtime_configuration"] = "not_recorded"
+        checks["runtime_plan_divergences"] = "not_recorded"
         unverifiable.append("runtime_configuration")
 
     checks["collection_commit_vs_freeze"] = (
@@ -454,6 +478,38 @@ def _verify_freeze(
     else:
         checks["freeze_manifest_vs_collection"] = "verified_by_content"
     return catalog
+
+
+#: O que uma configuração de execução anterior a ``policy_v1_runtime_config_2``
+#: não registava. Nada disto é preenchido a partir do código atual.
+_PREVIOUS_RUNTIME_GAPS: Final = (
+    "answer_generator.timeout_seconds",
+    "answer_generator.max_attempts",
+    "answer_generator.sdk_max_retries",
+    "estimator.sdk_max_retries",
+    "baseline_b1",
+    "planned_vs_effective",
+)
+
+
+def _runtime_record(report: CollectionReport) -> dict[str, Any]:
+    """A configuração de execução da recolha, tal como foi registada."""
+    if report.runtime is None:
+        return {"runtime_config_version": None, "status": "not_recorded"}
+    configuration = report.runtime_configuration
+    if configuration is None:
+        return {
+            "runtime_config_version": None,
+            "status": "previous_format",
+            "not_recorded": list(_PREVIOUS_RUNTIME_GAPS),
+        }
+    return {
+        "runtime_config_version": configuration.runtime_config_version,
+        "status": "recorded",
+        "effective": configuration.effective.model_dump(mode="json"),
+        "planned": configuration.planned,
+        "plan_divergences": [d.model_dump() for d in configuration.plan_divergences],
+    }
 
 
 def _oracle_outcomes(
@@ -695,6 +751,14 @@ def rescore(
                     "differs" in compatibility.values(),
                 ),
                 ("formal reanalysis requires --corpus-inventory", inventory_payload is None),
+                (
+                    "the collection did not record its effective runtime configuration",
+                    report.runtime_configuration is None,
+                ),
+                (
+                    "the collection ran with values that differ from the plan",
+                    checks.get("runtime_plan_divergences") == "present",
+                ),
             )
             if failed
         ]
@@ -843,6 +907,7 @@ def rescore(
             "formal_conformance": conformance,
         },
         "compatibility": compatibility,
+        "collection_runtime": _runtime_record(report),
         "p_oracle": {"source": oracle_source},
         "collection_metrics_reproduction": reproduction,
         "message_ratings": {"status": "not_provided", "m7": "not_measured"}
