@@ -26,6 +26,7 @@ recolher as avaliações.
 Nada aqui gera juízos, justificações, ações preferidas ou adjudicações.
 """
 
+import html
 import json
 import re
 from collections import Counter
@@ -104,6 +105,30 @@ def _verbatim(text: str) -> list[str]:
     return [f"{fence}text", text, fence, ""]
 
 
+#: Caracteres com efeito em qualquer posição. ``#`` incluído: no fim de um
+#: cabeçalho, o Markdown descarta-o. Um ``_`` dentro de uma palavra não tem efeito,
+#: e escapá-lo tornaria ilegíveis os endereços de contacto.
+_ACTIVE_ANYWHERE: Final = re.compile(r"[\\`*\[\]~|#]|(?<![^\W_])_|_(?![^\W_])")
+#: Marcadores de bloco, que só atuam no início: listas e linhas de separação.
+_LEADING_MARK: Final = re.compile(r"^[-+=]")
+_LEADING_NUMBER: Final = re.compile(r"^(\d{1,9})([.)])(?=\s|$)")
+
+
+def _inline(text: str) -> str:
+    """Texto não confiável numa só linha, sem efeito em Markdown nem em HTML.
+
+    Títulos e contactos vêm de documentos e catálogos: sem isto, poderiam
+    acrescentar secções ou listas ao material, ou HTML ativo no visualizador do
+    avaliador. O resultado é seguro também no início de um item de lista, onde
+    ``# x`` ou ``1. x`` abririam um bloco. O texto apresentado é o original, com
+    os espaços normalizados; sem caracteres especiais, a fonte fica igual.
+    """
+    escaped = html.escape(" ".join(text.split()), quote=False)
+    escaped = _ACTIVE_ANYWHERE.sub(r"\\\g<0>", escaped)
+    escaped = _LEADING_MARK.sub(r"\\\g<0>", escaped)
+    return _LEADING_NUMBER.sub(r"\1\\\2", escaped)
+
+
 def _date(value: date | None) -> str:
     return "sem limite" if value is None else value.isoformat()
 
@@ -153,7 +178,7 @@ def _packet_section(packet: EvidencePacket, receivers: list[str]) -> list[str]:
         lines += ["Sem passagens admissíveis.", ""]
     for passage in packet.passages:
         lines += [
-            f"##### {passage.evidence_id} — {passage.document_title}",
+            f"##### {passage.evidence_id} — {_inline(passage.document_title)}",
             "",
             f"- documento `{passage.document_id}`, versão `{passage.document_version_id}`, "
             f"segmento `{passage.chunk_id}` (índice {passage.chunk_index})",
@@ -165,7 +190,8 @@ def _packet_section(packet: EvidencePacket, receivers: list[str]) -> list[str]:
     if packet.diagnostic.excluded:
         lines += ["Diagnóstico temporal (documentos excluídos apenas por validade):", ""]
         lines += [
-            f"- {item.document_title} ({_date(item.valid_from)} → {_date(item.valid_until)})"
+            f"- {_inline(item.document_title)} "
+            f"({_date(item.valid_from)} → {_date(item.valid_until)})"
             for item in packet.diagnostic.excluded
         ]
         lines.append("")
@@ -179,8 +205,9 @@ def _service(packet: EvidencePacket | None, service_id: str | None) -> str:
     service = next((s for s in services if s.get("service_id") == service_id), None)
     if service is None:
         return f"`{service_id}`"
-    contacts = ", ".join(str(service[key]) for key in ("email", "url") if service.get(key))
-    return f"`{service_id}` — {service.get('name')}" + (f" ({contacts})" if contacts else "")
+    contacts = ", ".join(_inline(str(service[key])) for key in ("email", "url") if service.get(key))
+    name = _inline(str(service.get("name")))
+    return f"`{service_id}` — {name}" + (f" ({contacts})" if contacts else "")
 
 
 def _material(
@@ -223,7 +250,7 @@ def _material(
             )
         }
         first = next(iter(packets.values()), None)
-        lines += [f"## Caso {case_id}", ""]
+        lines += [f"## Caso {_inline(case_id)}", ""]
         if first is not None:
             lines += [
                 "Pedido:",

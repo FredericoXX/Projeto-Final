@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import Header
 
 from app.core.config import settings
@@ -12,5 +14,12 @@ def require_bootstrap_token(x_bootstrap_token: str | None = Header(default=None)
     PATCH /bootstrap/institutions/{id}/status — until a real platform_admin
     role exists. A missing or misconfigured BOOTSTRAP_TOKEN fails closed
     rather than leaving the endpoint open."""
-    if not settings.bootstrap_token or x_bootstrap_token != settings.bootstrap_token:
+    expected = settings.bootstrap_token
+    # Comparação em tempo constante, sobre bytes: compare_digest recusa texto
+    # com caracteres fora de ASCII, que um cabeçalho pode trazer.
+    if (
+        not expected
+        or x_bootstrap_token is None
+        or not secrets.compare_digest(x_bootstrap_token.encode(), expected.encode())
+    ):
         raise AuthenticationError("Invalid or missing bootstrap token.")

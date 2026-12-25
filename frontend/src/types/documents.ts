@@ -1,5 +1,9 @@
 import type { IsoDate, IsoDateTime, PaginatedResponse, UUID } from './api';
 
+// Papéis que podem restringir um documento (C13). A gestão documental não é
+// afetada: governa quem gere, não quem pode ser fundamentado pelo documento.
+export const ACCESS_ROLES = ['student', 'user', 'staff', 'knowledge_manager', 'admin'] as const;
+
 export interface DocumentRead {
   id: UUID;
   institution_id: UUID;
@@ -40,6 +44,7 @@ export interface DocumentCreateRequest {
   language?: string | null;
   source_url?: string | null;
   official_source?: boolean;
+  access_roles?: string[];
   valid_from?: IsoDate | null;
   valid_until?: IsoDate | null;
 }

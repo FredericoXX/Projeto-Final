@@ -710,6 +710,11 @@ POST /api/v1/documents
 }
 ```
 
+Sem `access_roles`, ou com a lista vazia, o documento fica disponível a todas as
+contas da instituição. A API não o assinala. O formulário da interface exige essa
+escolha; quem usar a API diretamente deve indicar os papéis de um documento
+reservado.
+
 ## Testes
 
 A partir de `backend/` (venv ativo, base de dados Docker em execução):

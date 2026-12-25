@@ -20,6 +20,7 @@ import { FormActions } from '../../components/forms/FormActions';
 import { ApiError, errorTranslationKey } from '../../api/errors';
 import { formatDate, formatDateTime, formatFileSize, safeHttpUrl } from '../../lib/format';
 import type { UUID } from '../../types/api';
+import { ACCESS_ROLES } from '../../types/documents';
 import type {
   DocumentRead,
   DocumentUpdateRequest,
@@ -39,10 +40,6 @@ interface EditFormState {
   valid_from: string;
   valid_until: string;
 }
-
-// Papéis que podem restringir um documento (C13). A gestão documental não é
-// afetada: governa quem gere, não quem pode ser fundamentado pelo documento.
-const ACCESS_ROLES = ['student', 'user', 'staff', 'knowledge_manager', 'admin'] as const;
 
 function editFormFromDocument(document: DocumentRead): EditFormState {
   return {

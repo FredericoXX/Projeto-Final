@@ -67,6 +67,7 @@ describe('documents admin area', () => {
     // O documento novo nasce como fonte oficial (official_source=true).
     expect(screen.getByRole('checkbox', { name: 'Official source' })).toBeChecked();
     await user.type(screen.getByLabelText('Title'), 'New Regulation');
+    await user.click(screen.getByRole('radio', { name: 'The whole institution' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Navega para o detalhe do documento (secção de upload visível), num pedido.
@@ -89,6 +90,7 @@ describe('documents admin area', () => {
     await user.click(await screen.findByRole('button', { name: 'New document' }));
     const title = screen.getByLabelText('Title');
     await user.type(title, 'First Regulation');
+    await user.click(screen.getByRole('radio', { name: 'The whole institution' }));
     await user.click(screen.getByRole('checkbox', { name: 'Official source' }));
     expect(screen.getByRole('checkbox', { name: 'Official source' })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Save and New' }));
@@ -138,10 +140,90 @@ describe('documents admin area', () => {
 
     await user.click(await screen.findByRole('button', { name: 'New document' }));
     await user.type(screen.getByLabelText('Title'), 'Kept After Failure');
+    await user.click(screen.getByRole('radio', { name: 'The whole institution' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('Kept After Failure');
+  });
+
+  it('requires an explicit audience and sends the chosen roles', async () => {
+    tokenStorage.set('test-token');
+    const payloads: unknown[] = [];
+    server.use(
+      http.post(`${API}/documents`, async ({ request }) => {
+        payloads.push(await request.json());
+        return HttpResponse.json(sampleDocument, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/admin/documents');
+
+    await user.click(await screen.findByRole('button', { name: 'New document' }));
+    const institution = screen.getByRole('radio', { name: 'The whole institution' });
+    const onlyRoles = screen.getByRole('radio', { name: 'Only the selected roles' });
+    // Nenhuma opção vem escolhida.
+    expect(institution).not.toBeChecked();
+    expect(onlyRoles).not.toBeChecked();
+    await user.type(screen.getByLabelText('Title'), 'Restricted Regulation');
+    await user.click(screen.getByRole('button', { name: 'Save and New' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Choose who can consult the document.',
+    );
+
+    await user.click(onlyRoles);
+    await user.click(screen.getByRole('button', { name: 'Save and New' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Select at least one role.');
+    expect(payloads).toEqual([]);
+
+    await user.click(screen.getByRole('checkbox', { name: 'staff' }));
+    await user.click(screen.getByRole('button', { name: 'Save and New' }));
+    await waitFor(() => expect(payloads).toHaveLength(1));
+    expect(payloads[0]).toMatchObject({ access_roles: ['staff'] });
+
+    // Guardar e Novo limpa a escolha e os papéis: o documento seguinte volta a exigi-la.
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(''));
+    expect(institution).not.toBeChecked();
+    expect(onlyRoles).not.toBeChecked();
+    await user.click(onlyRoles);
+    expect(screen.getByRole('checkbox', { name: 'staff' })).not.toBeChecked();
+  });
+
+  it('sends no roles for the whole institution, even after selecting some', async () => {
+    tokenStorage.set('test-token');
+    const payloads: unknown[] = [];
+    server.use(
+      http.post(`${API}/documents`, async ({ request }) => {
+        payloads.push(await request.json());
+        return HttpResponse.json(sampleDocument, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/admin/documents');
+
+    await user.click(await screen.findByRole('button', { name: 'New document' }));
+    await user.type(screen.getByLabelText('Title'), 'Open Regulation');
+    await user.click(screen.getByRole('radio', { name: 'Only the selected roles' }));
+    await user.click(screen.getByRole('checkbox', { name: 'staff' }));
+    await user.click(screen.getByRole('radio', { name: 'The whole institution' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { name: 'Upload version' })).toBeInTheDocument();
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]).toMatchObject({ access_roles: [] });
+  });
+
+  it('Cancel clears the chosen audience', async () => {
+    tokenStorage.set('test-token');
+    const user = userEvent.setup();
+    renderApp('/admin/documents');
+
+    await user.click(await screen.findByRole('button', { name: 'New document' }));
+    await user.click(screen.getByRole('radio', { name: 'The whole institution' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'New document' }));
+
+    expect(screen.getByRole('radio', { name: 'The whole institution' })).not.toBeChecked();
   });
 
   it('uploads a version as multipart FormData', async () => {
@@ -478,6 +560,7 @@ describe('pending state disables the whole form', () => {
 
     await user.click(await screen.findByRole('button', { name: 'New document' }));
     await user.type(screen.getByLabelText('Title'), 'Pending Regulation');
+    await user.click(screen.getByRole('radio', { name: 'The whole institution' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Durante a mutation, o fieldset desativa TODOS os campos, não só os

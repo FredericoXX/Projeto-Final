@@ -3,6 +3,8 @@ from pathlib import Path
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -13,6 +15,16 @@ INSTITUTIONAL_PROVIDERS = frozenset({INSTITUTIONAL_PROVIDER_DISABLED, INSTITUTIO
 # Ambientes em que o adaptador simulado pode ser ativado. Fora deles, uma
 # instalação nunca apresenta dados sintéticos como se fossem institucionais.
 MOCK_PROVIDER_ENVIRONMENTS = frozenset({"development", "test"})
+
+# Ambientes em que são aceites os segredos de exemplo, que são públicos. Em
+# qualquer outro valor de ENVIRONMENT a aplicação recusa arrancar com eles.
+EXAMPLE_SECRET_ENVIRONMENTS = frozenset({"development", "test"})
+# Valores publicados no repositório, incluindo os de versões anteriores do
+# .env.example, que podem continuar em ficheiros .env já criados.
+EXAMPLE_JWT_SECRET_KEYS = frozenset({"change_me_dev_secret_with_at_least_32_characters"})
+EXAMPLE_BOOTSTRAP_TOKENS = frozenset({"change_me_dev_bootstrap_token"})
+EXAMPLE_DATABASE_PASSWORDS = frozenset({"change_me"})
+JWT_SECRET_KEY_MIN_LENGTH = 32
 
 # Modos da política de decisão v1.7. "disabled" mantém apenas o B0.
 DECISION_POLICY_DISABLED = "disabled"
@@ -129,7 +141,41 @@ class Settings(BaseSettings):
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # Um erro de validação nunca mostra os valores recebidos: a
+        # configuração contém segredos.
+        hide_input_in_errors=True,
     )
+
+    @model_validator(mode="after")
+    def check_secret_configuration(self) -> "Settings":
+        # As mensagens indicam a variável, nunca o valor.
+        if not self.jwt_secret_key.strip():
+            msg = "JWT_SECRET_KEY must not be empty"
+            raise ValueError(msg)
+        if self.environment in EXAMPLE_SECRET_ENVIRONMENTS:
+            return self
+        if self.jwt_secret_key.strip() in EXAMPLE_JWT_SECRET_KEYS:
+            msg = "JWT_SECRET_KEY must not use the example value outside development or test"
+            raise ValueError(msg)
+        if len(self.jwt_secret_key.strip()) < JWT_SECRET_KEY_MIN_LENGTH:
+            msg = (
+                f"JWT_SECRET_KEY must have at least {JWT_SECRET_KEY_MIN_LENGTH} characters "
+                "outside development or test"
+            )
+            raise ValueError(msg)
+        if (self.bootstrap_token or "").strip() in EXAMPLE_BOOTSTRAP_TOKENS:
+            msg = "BOOTSTRAP_TOKEN must not use the example value outside development or test"
+            raise ValueError(msg)
+        try:
+            database_password = make_url(self.database_url).password
+        except (ArgumentError, ValueError):
+            # O erro original pode incluir parte do URL, com a palavra-passe.
+            msg = "DATABASE_URL must be a valid database URL"
+            raise ValueError(msg) from None
+        if database_password in EXAMPLE_DATABASE_PASSWORDS:
+            msg = "DATABASE_URL must not use the example password outside development or test"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def check_chunking_configuration(self) -> "Settings":

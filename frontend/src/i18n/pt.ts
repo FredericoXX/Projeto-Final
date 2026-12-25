@@ -113,6 +113,11 @@ export const pt = {
   'documents.accessRolesHint':
     'Sem nenhum papel assinalado, o documento pode fundamentar respostas a todos os papéis da instituição.',
   'documents.accessRolesAll': 'Todos os papéis',
+  'documents.audience.legend': 'Quem pode consultar',
+  'documents.audience.institution': 'Toda a instituição',
+  'documents.audience.roles': 'Só os papéis indicados',
+  'documents.audience.required': 'Indique quem pode consultar o documento.',
+  'documents.audience.roleRequired': 'Indique pelo menos um papel.',
   'documents.field.updatedAt': 'Atualizado',
   'documents.create': 'Criar documento',
   'documents.creating': 'A criar…',

@@ -39,7 +39,10 @@ if config.config_file_name is not None:
 # Adicione aqui o objeto MetaData do modelo para suportar 'autogenerate'.
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-config.set_main_option("sqlalchemy.url", settings.database_url)
+
+# "%" é especial neste ficheiro de configuração e surge em palavras-passe
+# codificadas, como "%40". Sem o duplicar, o Alembic falha e mostra o URL.
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

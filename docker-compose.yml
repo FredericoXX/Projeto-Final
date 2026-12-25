@@ -12,7 +12,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
     ports:
-      - "${POSTGRES_HOST_PORT}:5432"
+      # Só a própria máquina: sem o endereço, o Docker publica em todas as interfaces.
+      # DATABASE_URL deve usar 127.0.0.1, e não localhost (ver .env.example).
+      - "127.0.0.1:${POSTGRES_HOST_PORT}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data

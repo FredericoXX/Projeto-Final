@@ -1,5 +1,24 @@
 # Estado atual
 
+## Correções de segurança · 25-12-2026
+
+Observação local no ramo `fix/security-hardening`, sobre a `main` em
+`330b12318a42b129bfc374795354ceb4a93b08f2` (merge do Pull Request #72), com
+alterações sem commit. O
+[relatório](../relatorios/security-hardening-verification.md) identifica o estado
+testado.
+
+- A aplicação recusa uma `JWT_SECRET_KEY` vazia. Fora de `development` e `test`,
+  recusa também os segredos de exemplo e chaves JWT curtas.
+- O PostgreSQL do Compose só é publicado em `127.0.0.1`. O
+  `DATABASE_URL` deve usar esse endereço, e não `localhost`.
+- O formulário de criação exige a escolha da audiência do documento. A API mantém
+  a regra anterior: `access_roles` vazio significa toda a instituição.
+- O material de revisão das mensagens escapa títulos e contactos.
+
+Continuam por resolver, antes da disponibilização pública, a limitação de pedidos e
+a conta da base de dados, que é a de administração do PostgreSQL.
+
 ## Momento 8 · Pesquisa por disposição e acesso · 24-12-2026
 
 Observação local no ramo `feat/moment-08-phase-2`, sobre a `main` em

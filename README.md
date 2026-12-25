@@ -56,9 +56,19 @@ Copy-Item .env.example .env
 ```
 
 Edite `.env` com os seus valores locais. `DATABASE_URL` deve corresponder aos
-valores `POSTGRES_*` abaixo e à porta exposta em `POSTGRES_HOST_PORT`. Defina
-também `BOOTSTRAP_TOKEN` com um valor aleatório longo — consulte
-[Inicialização de uma instituição](#inicialização-de-uma-instituição).
+valores `POSTGRES_*` abaixo e à porta exposta em `POSTGRES_HOST_PORT`, acessível
+apenas na própria máquina, em `127.0.0.1` e não em `localhost`. `JWT_SECRET_KEY` vem vazia e é obrigatória: sem ela, a
+aplicação recusa arrancar. Para inicializar uma instituição, defina também
+`BOOTSTRAP_TOKEN` — consulte
+[Inicialização de uma instituição](#inicialização-de-uma-instituição). Gere cada
+um dos dois valores com:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Num servidor partilhado, use `ENVIRONMENT=production`: só `development` e `test`
+aceitam os segredos de exemplo.
 
 ### 2. Iniciar o PostgreSQL (Docker Compose)
 
@@ -144,7 +154,9 @@ instituição e o registo do seu primeiro administrador não são endpoints
 abertos: são protegidos pelo segredo partilhado `BOOTSTRAP_TOKEN` (definido em
 `.env`), enviado no cabeçalho `X-Bootstrap-Token`. Trata-se de um substituto
 temporário e explícito para a administração ao nível da plataforma, destinado
-apenas à inicialização local ou de desenvolvimento.
+apenas à inicialização. Depois dela, deixe `BOOTSTRAP_TOKEN` vazio e reinicie a
+API: quem tiver o token pode criar instituições e desativar as existentes. Volte a
+defini-lo só enquanto precisar destas operações.
 
 As operações regulares após o primeiro administrador usam autenticação JWT
 normal. As exceções são as próprias operações de inicialização — criar outra

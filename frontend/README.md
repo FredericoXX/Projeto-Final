@@ -136,6 +136,9 @@ reprocessar versões com falha — um 409 para versões referenciadas apresenta 
 mensagem segura — e descarregar o arquivo original por um pedido autenticado
 convertido num URL de objeto temporário.
 
+Ao criar um documento, a escolha de quem o pode consultar é obrigatória: toda a
+instituição ou só os papéis indicados. Nenhuma opção vem escolhida.
+
 ## Testes
 
 Todos os testes usam MSW: não há rede real, backend nem chave de API. Conteúdo
