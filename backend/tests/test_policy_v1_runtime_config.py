@@ -5,7 +5,9 @@ Fixtures técnicas e sintéticas; nenhum fornecedor é chamado — os adaptadore
 recebem clientes falsos que registam os parâmetros e falham.
 """
 
+import copy
 import json
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -17,7 +19,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import settings
 from app.evaluation.policy_v1.artifacts import artifact_digests, config_payload
 from app.evaluation.policy_v1.config import EVALUATION_CONFIG
+from app.evaluation.policy_v1.freeze import canonical_bytes, sha256
 from tests.policy_v1_offline_support import (
+    COMMIT,
     SyntheticCollection,
     build_collection,
     run_offline,
@@ -320,3 +324,113 @@ def test_a_previous_runtime_is_reported_without_backfilling(
     assert "effective" not in runtime
     assert "effective_runtime_configuration" in analysis["verification"]["unverifiable"]
     assert analysis["verification"]["checks"]["runtime_plan_divergences"] == "not_recorded"
+
+
+# --- As divergências registadas têm de corresponder aos valores --------------------------
+
+
+def _with_runtime(
+    collection: SyntheticCollection, change: Callable[[dict[str, Any]], None]
+) -> SyntheticCollection:
+    """Altera a configuração registada e recalcula todos os digests que a cobrem.
+
+    Assim só a coerência interna distingue o relatório: a proveniência por digest
+    continua a coincidir.
+    """
+    copied = copy.deepcopy(collection)
+    change(copied.report["runtime"])
+    data = canonical_bytes(
+        {"evaluation": copied.report["config"], "runtime": copied.report["runtime"]}
+    )
+    copied.report["code_artifact_digests"]["config"] = sha256(data)
+    copied.manifest["artifacts"]["config"].update(sha256=sha256(data), bytes=len(data))
+    copied.report["inputs"]["freeze_manifest"] = {
+        "file_sha256": sha256(json.dumps(copied.manifest).encode()),
+        "frozen_sha256": sha256(canonical_bytes(copied.manifest)),
+        "code_commit": COMMIT,
+    }
+    return copied
+
+
+def _omitted(runtime: dict[str, Any]) -> None:
+    runtime["effective"]["answer_generator"]["timeout_seconds"] = 91
+    runtime["plan_divergences"] = []
+
+
+def _invented(runtime: dict[str, Any]) -> None:
+    runtime["plan_divergences"] = [
+        {"parameter": "estimator.max_attempts", "planned": 1, "effective": 9}
+    ]
+
+
+def _incomplete_plan(runtime: dict[str, Any]) -> None:
+    del runtime["planned"]["attempts"]["estimator_max_attempts"]
+
+
+def _rewritten_plan(runtime: dict[str, Any]) -> None:
+    runtime["effective"]["answer_generator"]["timeout_seconds"] = 91
+    runtime["planned"]["timeouts_seconds"]["generator"] = 91
+    runtime["plan_divergences"] = []
+
+
+@pytest.mark.parametrize(
+    ("change", "code", "message"),
+    [
+        (_omitted, 3, "plan_divergences do not match"),
+        (_invented, 3, "plan_divergences do not match"),
+        (_incomplete_plan, 3, "planned values are missing"),
+        (_rewritten_plan, 5, "the recorded plan differs"),
+    ],
+)
+def test_an_incoherent_runtime_is_refused_even_with_matching_digests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    change: Callable[[dict[str, Any]], None],
+    code: int,
+    message: str,
+) -> None:
+    from scripts import score_policy_v1_report as module
+
+    monkeypatch.setattr(module, "git_state", lambda repository: ("b" * 40, True))
+    paths = _with_runtime(build_collection(), change).write(tmp_path)
+
+    assert module.main(score_argv(paths, tmp_path / "a.json")) == code
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "a.json").exists()
+
+
+def test_a_formal_reanalysis_refuses_an_omitted_divergence(
+    formal: SyntheticCollection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import score_policy_v1_report as module
+
+    monkeypatch.setattr(module, "git_state", lambda repository: ("b" * 40, True))
+    paths = _with_runtime(formal, _omitted).write(tmp_path)
+
+    assert module.main(score_argv(paths, tmp_path / "f.json", inventory=True, formal=True)) == 3
+    assert not (tmp_path / "f.json").exists()
+
+
+def test_a_coherent_divergence_is_still_accepted_in_development(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import score_policy_v1_report as module
+
+    def declared(runtime: dict[str, Any]) -> None:
+        planned = runtime["planned"]["timeouts_seconds"]["generator"]
+        runtime["effective"]["answer_generator"]["timeout_seconds"] = planned + 1
+        runtime["plan_divergences"] = [
+            {
+                "parameter": "answer_generator.timeout_seconds",
+                "planned": planned,
+                "effective": planned + 1,
+            }
+        ]
+
+    monkeypatch.setattr(module, "git_state", lambda repository: ("b" * 40, True))
+    paths = _with_runtime(build_collection(), declared).write(tmp_path)
+
+    assert module.main(score_argv(paths, tmp_path / "a.json")) == 0
+    analysis = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    assert analysis["verification"]["checks"]["runtime_plan_divergences"] == "present"

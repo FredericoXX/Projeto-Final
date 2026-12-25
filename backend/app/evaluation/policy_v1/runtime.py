@@ -32,9 +32,10 @@ Versões
 Nenhuma chave, token ou credencial entra nesta configuração.
 """
 
+from collections.abc import Mapping
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.evaluation.policy_v1.config import EVALUATION_CONFIG
 
@@ -118,6 +119,50 @@ class RuntimeConfiguration(_Strict):
     plan_divergences: list[PlanDivergence]
     sources: dict[str, str]
 
+    @model_validator(mode="after")
+    def coherent(self) -> "RuntimeConfiguration":
+        # A lista registada nunca é tomada por certa: recalcula-se a partir dos
+        # valores. Um digest correto não prova que ela lhes corresponde.
+        recorded = [divergence.model_dump() for divergence in self.plan_divergences]
+        if recorded != plan_divergences(self.effective.model_dump(), self.planned):
+            raise ValueError("plan_divergences do not match the effective and planned values")
+        return self
+
+
+def _value(tree: Mapping[str, Any], path: str) -> Any:
+    component, field = path.split(".")
+    return tree[component][field]
+
+
+def plan_divergences(
+    effective: Mapping[str, Any], planned: Mapping[str, Mapping[str, int]]
+) -> list[dict[str, Any]]:
+    """Cada parâmetro planeado cujo valor efetivo difere, pela ordem do contrato."""
+    missing = [
+        f"{section}.{key}"
+        for _, (section, key) in PLANNED_PARAMETERS
+        if key not in planned.get(section, {})
+    ]
+    if missing:
+        raise ValueError(f"planned values are missing: {', '.join(missing)}")
+    return [
+        {
+            "parameter": parameter,
+            "planned": planned[section][key],
+            "effective": _value(effective, parameter),
+        }
+        for parameter, (section, key) in PLANNED_PARAMETERS
+        if planned[section][key] != _value(effective, parameter)
+    ]
+
+
+def planned_values(config: Mapping[str, Any]) -> dict[str, dict[str, int]]:
+    """Os valores do plano, tal como estão na configuração da avaliação."""
+    return {
+        "attempts": dict(config["attempts"]),
+        "timeouts_seconds": dict(config["timeouts_seconds"]),
+    }
+
 
 def _effective() -> dict[str, Any]:
     # Lido só aqui: o resto da avaliação — e a reanálise offline — não depende
@@ -157,32 +202,15 @@ def _effective() -> dict[str, Any]:
     }
 
 
-def _value(tree: dict[str, Any], path: str) -> Any:
-    component, field = path.split(".")
-    return tree[component][field]
-
-
 def runtime_payload() -> dict[str, Any]:
     """A configuração de execução efetiva, o plano e as divergências."""
     effective = _effective()
-    planned = {
-        "attempts": dict(EVALUATION_CONFIG["attempts"]),
-        "timeouts_seconds": dict(EVALUATION_CONFIG["timeouts_seconds"]),
-    }
-    divergences = [
-        {
-            "parameter": parameter,
-            "planned": planned[section][key],
-            "effective": _value(effective, parameter),
-        }
-        for parameter, (section, key) in PLANNED_PARAMETERS
-        if planned[section][key] != _value(effective, parameter)
-    ]
+    planned = planned_values(EVALUATION_CONFIG)
     payload = {
         "runtime_config_version": RUNTIME_CONFIG_VERSION,
         "effective": effective,
         "planned": planned,
-        "plan_divergences": divergences,
+        "plan_divergences": plan_divergences(effective, planned),
         "sources": dict(SOURCES),
     }
     # O contrato garante a forma antes de entrar no artefacto congelado.
