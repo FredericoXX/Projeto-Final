@@ -367,6 +367,43 @@ def test_existing_material_is_never_overwritten(pilot: dict[str, Any], tmp_path:
     assert {path: path.read_bytes() for path in out.rglob("*") if path.is_file()} == snapshot
 
 
+def test_an_interrupted_export_leaves_nothing_and_can_be_repeated(
+    pilot: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out = tmp_path / "exports" / "material"
+    real_open = Path.open
+    writes = 0
+
+    def failing_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        nonlocal writes
+        if mode == "xb":
+            writes += 1
+            if writes == 3:
+                raise OSError(28, "No space left on device")
+        return real_open(self, mode, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "open", failing_open)
+        assert _export(pilot, out) == 4
+    assert "cannot write the package" in capsys.readouterr().err
+    # Nem destino incompleto nem diretório temporário.
+    assert list(out.parent.iterdir()) == []
+
+    assert _export(pilot, out) == 0
+    assert [path.name for path in out.parent.iterdir()] == ["material"]
+
+
+def test_an_empty_output_directory_is_accepted(pilot: dict[str, Any], tmp_path: Path) -> None:
+    out = tmp_path / "material"
+    out.mkdir()
+
+    assert _export(pilot, out) == 0
+    assert (out / "annotation-manifest.json").is_file()
+
+
 def test_the_reference_date_is_the_case_date_not_the_clock(
     pilot: dict[str, Any], tmp_path: Path
 ) -> None:

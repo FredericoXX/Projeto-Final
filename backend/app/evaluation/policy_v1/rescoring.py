@@ -117,6 +117,7 @@ from app.evaluation.policy_v1.report import (
     versions_payload,
 )
 from app.evaluation.policy_v1.runs import CaseSummary
+from app.evaluation.policy_v1.runtime import planned_values
 
 ANALYSIS_SCHEMA_VERSION: Final = "policy_v1_analysis_1"
 
@@ -444,6 +445,10 @@ def _verify_freeze(
             checks["runtime_plan_divergences"] = "not_recorded"
             unverifiable.append("effective_runtime_configuration")
         else:
+            # O plano registado tem de ser o da configuração da recolha: senão,
+            # bastaria alterá-lo para uma divergência desaparecer.
+            if configuration.planned != planned_values(report.config):
+                _fail("provenance", "the recorded plan differs from the evaluation configuration")
             checks["runtime_plan_divergences"] = (
                 "present" if configuration.plan_divergences else "none"
             )
