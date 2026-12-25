@@ -31,7 +31,7 @@ manifesto da entrega inclui também os ficheiros de documentação.
 | Contrato funcional | Os 21 critérios do plano têm verificação, indicada [abaixo](#critérios-de-aceitação). A revisão independente encontrou três problemas impeditivos, entretanto [corrigidos](#correções-após-a-revisão-independente). A segunda revisão confirmou-os e pediu [quatro correções](#correções-c1-a-c4), já feitas. A terceira confirmou-as, exceto [um caso](#correção-c3a), já corrigido. A revisão de C3a não encontrou impeditivos. A avaliação seguinte encontrou [P1 e P2](#correções-p1-e-p2), já corrigidos. Falta a conferência independente dessas duas correções |
 | Conferência dos documentos reais | Não realizada |
 | Avaliação experimental E1–E5 | Não realizada. Nenhum modelo real foi chamado |
-| Integração | Não autorizada |
+| Integração na `main` | Não autorizada |
 
 O estimador é simulado. Os testes mostram que o diagnóstico regista os valores esperados
 quando o modelo interpreta bem o texto. Não mostram com que frequência isso acontece.
@@ -300,7 +300,8 @@ não medem pedidos reais.
 | Alembic: subir, descer, subir, `heads` e `check` | Passou, sem operações novas |
 | `pip check` | Passou |
 
-A `main` já inclui o Pull Request #76 (`a65a8d4`). A atualização para esse commit não foi feita.
+Depois da bateria, o ramo recebeu a `main` em `a65a8d4` (Pull Request #76), que só altera
+`docs/ai/02-current-state.md`. O código testado não mudou.
 
 ## Baseline e validação completa
 
@@ -439,7 +440,8 @@ documentos e E1–E5, por estarem fora do âmbito.
 
 | Ação | Estado |
 | --- | --- |
-| Commit, push, Pull Request e merge | Nenhum |
+| Commit, push e Pull Request | Autorizados pelo investigador em 25-12-2026, depois de P1 e P2 |
+| Merge na `main` | Não autorizado |
 | Migração | Uma nova; nenhuma anterior alterada |
 | Base de desenvolvimento | Não usada; só bases descartáveis |
 | Documentos institucionais reais ou dados pessoais | Nenhum |

@@ -25,7 +25,7 @@ O Momento 9 produz um registo estruturado do que se sabe sobre um pedido e a sua
 | Campo | Valor |
 | --- | --- |
 | Momento | 9 · Fase 3 do desenvolvimento |
-| Estado | Aprovado, implementado, revisto e corrigido localmente em 25-12-2026 (UTC), sem commit. Aplicado depois à base atual. Falta conferir essa junção |
+| Estado | Aprovado, implementado, revisto e corrigido em 25-12-2026 (UTC). Commit e Pull Request autorizados. Falta conferir P1 e P2 e autorizar a integração |
 | Base analisada | `main` · `330b12318a42b129bfc374795354ceb4a93b08f2` (merge do Pull Request #72) |
 | Base atual | `97f600eefb0a2cc28ec910f0c34efb88c43c4d1d` (merge do Pull Request #75) |
 | Ramo | `feat/moment-09-phase-3`, local; a junção está em `feat/moment-09-base-97f600e`, também local |
