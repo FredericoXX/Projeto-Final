@@ -24,8 +24,9 @@
 | 18 | `e3b9f1c7a5d8` | Cria `user_external_identities` (associação administrativa entre conta local, instituição e identificador externo estável), vazia e sem backfill. O downgrade remove a tabela e as associações; contas, conversas e citações não são afetadas |
 | 19 | `a8c4e2f6b1d9` | Política v1.7 experimental: `documents.access_roles` (autorização documental por papel, C13; `'{}'` por omissão, pelo que **todos os documentos existentes continuam sem restrição**; CHECK limita aos papéis existentes), `institution_decision_catalogs` (âmbito D1 e catálogo D6 em versões imutáveis, no máximo uma ativa por instituição) e `decision_records` (registo interno protegido das decisões e falhas técnicas). O downgrade **recusa-se** enquanto houver documentos restritos, versões de catálogo ou registos — remover a coluna tornaria públicos documentos restritos. Ver [`decision-policy.md`](decision-policy.md) |
 | 20 | `b712ad507ed3` | Acrescenta metadados do diploma, disposições por versão, relações, competências e configurações publicadas. |
+| 21 | `c936e1f0a7b4` | Acrescenta os fragmentos de pesquisa das disposições, `documents.is_public` (falso em todos os documentos existentes), `institutions.timezone` (`UTC` por omissão), as sessões públicas e o registo de recusas. |
 
-A revisão final única é `b712ad507ed3`.
+A revisão final única é `c936e1f0a7b4`.
 
 ### Configurações de evidência
 
@@ -57,6 +58,31 @@ configuração com o identificador da transação. A data da publicação no sis
 O downgrade remove as quatro tabelas, as cinco colunas e a função de proteção,
 incluindo os novos dados. A [verificação de migração](../backend/tests/test_evidence_migration.py)
 exercita ida e volta e a preservação de um documento anterior.
+
+### Pesquisa por disposição e acesso público
+
+A [migração do Momento 8](../backend/alembic/versions/c936e1f0a7b4_add_provision_search_and_public_access.py)
+não torna público nenhum documento nem indexa configurações anteriores.
+
+- `provision_fragments` guarda o texto confirmado de cada configuração, inteiro
+  ou dividido, com o mesmo `search_vector` de `document_chunks`. `position` é
+  única na configuração e desempata a ordenação. A tabela tem a proteção das
+  restantes provas: só a transação que publica pode inserir linhas. Uma
+  configuração antiga é, por isso, [publicada de novo](provision-review.md#publicar-de-novo-uma-configuração-anterior).
+- `documents.is_public` autoriza a consulta sem conta. O CHECK
+  `ck_documents_public_without_roles` impede a combinação com papéis.
+- `institutions.timezone` guarda um nome IANA, validado pela aplicação.
+- `public_sessions` guarda a instituição, o prazo e o SHA-256 do código, nunca
+  o código. As sessões expiradas são eliminadas ao abrir uma nova.
+- `access_refusals` guarda a conta, o papel, a operação e o fundamento de uma
+  recusa efetiva, sem identificar o recurso.
+
+**Reversão.** O regresso a `b712ad507ed3` elimina estas tabelas e colunas. Retira
+também a chave `is_public` das cópias publicadas, porque o contrato anterior
+recusa campos desconhecidos. O resto de cada configuração fica igual. Depois de
+voltar a subir, nenhum documento é público e é preciso publicar de novo para
+pesquisar. O [teste da migração](../backend/tests/test_provision_search_migration.py)
+exercita este percurso.
 
 ### Esquema anterior e contas
 

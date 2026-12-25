@@ -1,7 +1,7 @@
 import math
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -97,6 +97,11 @@ class Settings(BaseSettings):
     # diferentes do mesmo fornecedor e mudam por razões diferentes.
     openai_embedding_model: str | None = None
     openai_timeout_seconds: int = 30
+
+    # Acesso público: UUID da única instituição servida sem conta. Vazio, inválido
+    # ou de uma instituição inativa, desativa o acesso público (503).
+    public_institution_id: str | None = None
+    public_session_minutes: int = Field(default=30, ge=1, le=1440)
 
     # Integração institucional preparatória (pedidos académicos do próprio
     # aluno). Desativada por omissão: a aplicação arranca sem API externa e

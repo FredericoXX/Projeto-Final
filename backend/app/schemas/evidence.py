@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from app.core.contact import normalize_contact_email, normalize_contact_url
+from app.core.language import normalize_language_code
 from app.schemas.decision_catalog import Code
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
@@ -117,6 +118,8 @@ class PublishedProvision(ProvisionRead):
     version_number: int
     checksum_sha256: str
     access_roles: list[str]
+    # Ausente nas configurações anteriores à Fase 2, que ficam vedadas ao público.
+    is_public: bool = False
 
 
 class Relation(Contract):
@@ -274,3 +277,40 @@ class Assessment(Contract):
     relations: list[Relation]
     precedence: Precedence
     competence: Competence
+
+
+class ProvisionSearch(Contract):
+    """Pedido público. A data é sempre a do servidor, no fuso da instituição."""
+
+    query: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]
+    language: str | None = None
+    top_k: Annotated[int, Field(ge=1, le=20)] = 5
+    facts: Scope = {}
+
+    @field_validator("language")
+    @classmethod
+    def check_language(cls, value: str | None) -> str | None:
+        return normalize_language_code(value) if value is not None else None
+
+
+class AccountProvisionSearch(ProvisionSearch):
+    reference_date: date | None = None
+
+
+class ProvisionResult(Contract):
+    # `related` substitui ou altera uma disposição encontrada, sem ter de
+    # corresponder ela própria aos termos da pesquisa.
+    origin: Literal["match", "related"]
+    score: float | None
+    provision: EvidenceView
+    validity: Validity
+
+
+class ProvisionSearchResult(Contract):
+    configuration_version: int
+    reference_date: date
+    language: str
+    results: list[ProvisionResult]
+    relations: list[Relation]

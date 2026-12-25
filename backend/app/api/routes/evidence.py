@@ -11,17 +11,19 @@ from app.core.permissions import Permission
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.evidence import (
+    AccountProvisionSearch,
     Assessment,
     Configuration,
     Division,
     Inquiry,
     Instrument,
     ProvisionRead,
+    ProvisionSearchResult,
     Publication,
     Review,
     Version,
 )
-from app.services import evidence_service, provision_service
+from app.services import evidence_service, provision_search_service, provision_service
 
 router = APIRouter(prefix="/evidence", tags=["Evidence"])
 Database = Annotated[Session, Depends(get_db)]
@@ -82,3 +84,10 @@ def evaluate(
     number: int, body: Inquiry, db: Database, user: Annotated[User, Depends(get_current_user)]
 ) -> Assessment:
     return evidence_service.evaluate(db, user, number, body)
+
+
+@router.post("/search")
+def search(
+    body: AccountProvisionSearch, db: Database, user: Annotated[User, Depends(get_current_user)]
+) -> ProvisionSearchResult:
+    return provision_search_service.search_authenticated(db, user, body)

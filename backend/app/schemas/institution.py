@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.core.contact import normalize_contact_email, normalize_contact_url
 from app.core.language import normalize_language_code
+from app.core.timezone import DEFAULT_TIMEZONE, validate_timezone
 
 NAME_MAX_LENGTH = 255
 CODE_MAX_LENGTH = 50
@@ -90,6 +91,7 @@ class InstitutionBase(BaseModel):
     domain: str | None = None
     default_language: str
     supported_languages: list[str]
+    timezone: str = DEFAULT_TIMEZONE
     is_active: bool = True
 
     # Destino humano default da instituição (encaminhamento E1). Opcionais:
@@ -168,6 +170,11 @@ class InstitutionCreate(InstitutionBase):
     # desconhecidos devolvem 422 em vez de serem ignorados.
     model_config = ConfigDict(extra="forbid")
 
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, value: str) -> str:
+        return validate_timezone(value)
+
     # Espelha a check constraint da base de dados, permitindo devolver
     # o erro de validação ao cliente antes de tentar o INSERT.
     @model_validator(mode="after")
@@ -212,6 +219,7 @@ class InstitutionAdminUpdate(BaseModel):
     domain: str | None = None
     default_language: str | None = None
     supported_languages: list[str] | None = None
+    timezone: str | None = None
 
     # None tem aqui os dois significados possíveis de um PATCH: campo ausente
     # (não mexer) ou enviado explicitamente como null (limpar). A distinção é
@@ -291,6 +299,12 @@ class InstitutionAdminUpdate(BaseModel):
     @classmethod
     def normalize_human_support_url(cls, value: str | None) -> str | None:
         return _normalize_human_support_url(value)
+
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, value: str | None) -> str:
+        # Só corre quando o campo é enviado: a coluna não admite null.
+        return validate_timezone(value or "")
 
 
 class InstitutionStatusUpdate(BaseModel):

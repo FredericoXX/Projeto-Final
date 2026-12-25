@@ -80,6 +80,8 @@ class DocumentCreate(BaseModel):
     official_source: bool = False
     # Autorização documental por papel (C13). Vazio = sem restrição.
     access_roles: list[str] = []
+    # Consulta sem conta. Incompatível com restrição por papel.
+    is_public: bool = False
     valid_from: date | None = None
     valid_until: date | None = None
 
@@ -131,6 +133,7 @@ class DocumentUpdate(BaseModel):
     official_source: bool | None = None
     is_active: bool | None = None
     access_roles: list[str] | None = None
+    is_public: bool | None = None
     valid_from: date | None = None
     valid_until: date | None = None
 
@@ -175,6 +178,7 @@ class DocumentRead(BaseModel):
     official_source: bool
     is_active: bool
     access_roles: list[str]
+    is_public: bool
     valid_from: date | None
     valid_until: date | None
     created_at: datetime

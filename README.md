@@ -274,6 +274,12 @@ Os 19 novos testes já estão incluídos no total do backend. Os critérios
 T1–T14 passaram com dados fictícios. A conferência dos sete documentos
 institucionais e a avaliação experimental E1–E5 continuam pendentes.
 
+A **Fase 2** acrescentou a pesquisa por disposição e o acesso público de uma
+instituição por instalação. Está implementada localmente, sobre `3658171`,
+com 2 852 testes de backend aprovados em Linux, em 25-12-2026. O
+[relatório](docs/relatorios/moment-08-verification.md) indica os testes, as
+decisões e as limitações.
+
 ## Documentos e catálogo de serviços
 
 O [Momento 7](docs/ai/moments/moment-07.md) implementa a secção 5.2.
@@ -321,11 +327,21 @@ inclusive para fontes indiretas. Uma revogação limita o acesso às versões
 anteriores. Consulte as [regras de acesso](docs/institutional-access.md)
 e o [contrato da API](docs/document-core.md).
 
+### Pesquisa e acesso público
+
+`POST /evidence/search` pesquisa a última configuração publicada e devolve cada
+disposição inteira, com a vigência e o motivo. Uma norma substituída vem com a
+substituta, se o requerente a puder ver. As configurações da Fase 1 têm de ser
+[publicadas de novo](docs/provision-review.md#publicar-de-novo-uma-configuração-anterior).
+
+A consulta sem conta usa `/api/v1/public` e está desativada por omissão. Para a
+ativar, defina `PUBLIC_INSTITUTION_ID` e marque com `is_public` os documentos a
+disponibilizar. O chat continua a usar a pesquisa anterior.
+
 ### Próximas fases
 
 | Fase | Trabalho previsto |
 | --- | --- |
-| 2 · Pesquisa e acesso | Recuperar disposições completas e autorizadas. Definir como identificar a instituição no acesso público. |
 | 3 · Diagnóstico | Avaliar contexto, ambiguidade, conflitos e suficiência das fontes por afirmação. |
 | 4 · Política e executores | Aplicar as regras de decisão e comparar a execução por regras e por modelo de linguagem. |
 | 5 · Respostas e registo | Unificar `/ask` e `/decide`, controlar a divulgação e registar os fundamentos da resposta. |

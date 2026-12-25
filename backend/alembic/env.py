@@ -15,12 +15,14 @@ from app.models.document_version import DocumentVersion  # noqa: F401
 from app.models.evidence import (  # noqa: F401
     EvidenceConfiguration,
     Provision,
+    ProvisionFragment,
     ProvisionRelation,
     ServiceCatalog,
 )
 from app.models.institution import Institution  # noqa: F401
 from app.models.message import Message  # noqa: F401
 from app.models.message_source import MessageSource  # noqa: F401
+from app.models.public_access import AccessRefusal, PublicSession  # noqa: F401
 from app.models.storage_cleanup_task import StorageCleanupTask  # noqa: F401
 from app.models.user import User  # noqa: F401
 from app.models.user_external_identity import UserExternalIdentity  # noqa: F401
@@ -31,7 +33,8 @@ config = context.config
 # Interpreta o arquivo de configuração dos logs do Python.
 # Esta linha configura os loggers.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Sem esta opção, uma migração calaria os loggers já criados pela aplicação.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Adicione aqui o objeto MetaData do modelo para suportar 'autogenerate'.
 # from myapp import mymodel

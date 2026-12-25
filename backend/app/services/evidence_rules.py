@@ -1,6 +1,8 @@
 """Regras da secção 5.2 sobre uma configuração já autorizada. Sem I/O ou relógio."""
 
 from collections import defaultdict
+from collections.abc import Collection, Sequence
+from typing import Literal
 from uuid import UUID
 
 from app.schemas.evidence import (
@@ -39,8 +41,64 @@ def _in_effect(link: Relation, query: Inquiry) -> bool:
     )
 
 
-def validity(item: PublishedProvision, query: Inquiry, relations: list[Relation]) -> Validity:
-    """A ordem dos testes é significativa. O prazo comunicado fica no texto."""
+def _affected(link: Relation) -> tuple[UUID | None, UUID | None]:
+    """(disposição que prevalece, disposição que cede), segundo a própria relação."""
+    if link.relation_type != "refers_to":
+        return link.from_provision, link.to_provision
+    if not link.prevails or link.status != "documented" or not link.stated_in:
+        return None, None  # simples remissão, sem efeito demonstrado
+    if link.prevails == link.from_provision:
+        return link.from_provision, link.to_provision
+    return link.prevails, link.from_provision
+
+
+def _withheld_targets(
+    withheld: Sequence[Relation],
+    query: Inquiry,
+    sources: Sequence[PublishedProvision],
+    relations: Sequence[Relation],
+) -> set[UUID]:
+    """Disposições que uma relação vedada ao requerente pode afetar neste pedido.
+
+    Uma substituição segue a regra das visíveis: só conta com prova e efeito. Uma
+    alteração, ou uma remissão com prevalência documentada, só é afastada se for
+    comprovadamente alheia ao pedido. A falta de data, de factos, de prova ou de
+    autoridade não a afasta. ``sources`` só fornece âmbito, datas e estado.
+    """
+    items = {p.id: p for p in sources}
+    links = [*relations, *withheld]
+    targets = set()
+    for r in withheld:
+        winner, loser = _affected(r)
+        if loser is None:
+            continue
+        if r.relation_type == "replaces":
+            if _in_effect(r, query):
+                targets.add(loser)
+            continue
+        if r.effective_from and r.effective_from > query.reference_date:
+            continue
+        source = items.get(winner) if winner else None
+        if source is None or validity(source, query, links).status not in (
+            "out_of_scope",
+            "not_in_effect",
+        ):
+            targets.add(loser)
+    return targets
+
+
+def validity(
+    item: PublishedProvision,
+    query: Inquiry,
+    relations: list[Relation],
+    *,
+    withheld: bool = False,
+) -> Validity:
+    """A ordem dos testes é significativa. O prazo comunicado fica no texto.
+
+    ``withheld`` indica uma relação de acesso restrito que pode afetar o item. O motivo
+    é o de qualquer prova por verificar: um código próprio revelaria a restrição.
+    """
     missing = sorted(item.scope.keys() - query.facts.keys())
     start = item.start(item.instrument.instrument_type)
     when = query.reference_date
@@ -68,6 +126,8 @@ def validity(item: PublishedProvision, query: Inquiry, relations: list[Relation]
         result.status, result.reason = "not_in_effect", "after_end"
     elif replacements:
         result.status, result.reason = "not_in_effect", "documented_replacement"
+    elif withheld:
+        result.reason = "unverified_evidence"
     else:
         result.status = "applicable"
         result.reason = (
@@ -119,25 +179,54 @@ def precedence(
     return Precedence(status="unverified", reason="no_unique_documented_priority")
 
 
-def _supports(
-    entry: Competency, source: PublishedProvision, state: Validity, query: Inquiry
-) -> bool:
+def _support(
+    entry: Competency,
+    source: PublishedProvision,
+    state: Validity,
+    query: Inquiry,
+    withheld: bool,
+) -> Literal["proof", "doubtful", "none"]:
     day = query.reference_date
     for scope in (entry.scope, source.scope):
         if _outside(scope, query.facts) or scope.keys() - query.facts.keys():
-            return False
+            return "none"
     if (
         (entry.valid_from and day < entry.valid_from)
         or (entry.valid_until and day > entry.valid_until)
         or (source.effective_until and day > source.effective_until)
         or state.replaced_by
     ):
-        return False
+        return "none"
+    # Sem data de início, o motivo mantém-se ``unknown_start`` mesmo com uma relação vedada.
+    if state.reason == "unverified_evidence" or (withheld and state.reason == "unknown_start"):
+        return "doubtful"
     # A exceção aprovada exige texto confirmado, competência expressa e início desconhecido.
-    return state.status == "applicable" or (
-        state.status == "unverified"
+    if state.status == "applicable" or (
+        not withheld
+        and state.status == "unverified"
         and _confirmed(source)
         and source.start(source.instrument.instrument_type) is None
+    ):
+        return "proof"
+    return "none"
+
+
+def _conclude(proofs: Sequence[Competency], query: Inquiry) -> Competence:
+    coverage: dict[str, set[str]] = defaultdict(set)
+    for proof in proofs:
+        coverage[proof.service_id].add(proof.intervention_kind)
+    missing = sorted(query.interventions - {proof.intervention_kind for proof in proofs})
+    if missing:
+        return Competence(status="not_documented", reason="missing_proof", missing_kinds=missing)
+    complete = sorted(k for k, kinds in coverage.items() if kinds == query.interventions)
+    if len(complete) == 1:
+        return Competence(
+            status="documented_one_service", reason="unique_coverage", services=complete
+        )
+    return Competence(
+        status="documented_several_services",
+        reason="multiple_complete_services" if complete else "shared_coverage",
+        services=complete or sorted(coverage),
     )
 
 
@@ -146,11 +235,17 @@ def competence(
     items: dict[UUID, PublishedProvision],
     states: dict[UUID, Validity],
     query: Inquiry,
+    withheld: Collection[UUID] = (),
+    reference: Competence | None = None,
 ) -> Competence:
+    """Só afirma um serviço único se a prova duvidosa ou vedada não o alterar.
+
+    ``reference`` é a conclusão com todas as fontes ativas. Serve apenas para
+    comparar: o resultado só inclui provas que o requerente pode ver.
+    """
     if not query.interventions:
         return Competence(status="not_applicable", reason="no_intervention")
-    proofs = []
-    coverage: dict[str, set[str]] = defaultdict(set)
+    proofs, doubtful = [], []
     for entry in entries:
         source = entry.source_provision
         if (
@@ -161,19 +256,18 @@ def competence(
             or entry.intervention_kind not in query.interventions
         ):
             continue
-        if _supports(entry, items[source], states[source], query):
+        support = _support(entry, items[source], states[source], query, source in withheld)
+        if support == "proof":
             proofs.append(entry)
-            coverage[entry.service_id].add(entry.intervention_kind)
-    missing = sorted(query.interventions - {proof.intervention_kind for proof in proofs})
-    complete = sorted(k for k, kinds in coverage.items() if kinds == query.interventions)
-    result = Competence(status="not_documented", reason="missing_proof", missing_kinds=missing)
-    if not missing:
-        result.services = complete or sorted(coverage)
-        if len(complete) == 1:
-            result.status, result.reason = "documented_one_service", "unique_coverage"
-        else:
-            result.status = "documented_several_services"
-            result.reason = "multiple_complete_services" if complete else "shared_coverage"
+        elif support == "doubtful":
+            doubtful.append(entry)
+    result = _conclude(proofs, query)
+    others = [_conclude([*proofs, *doubtful], query)] + ([reference] if reference else [])
+    if result.status == "documented_one_service" and any(
+        other.services != result.services for other in others
+    ):
+        # Igual à ausência total de prova: outra resposta revelaria a causa.
+        return _conclude([], query)
     result.proofs = [p for p in proofs if not result.services or p.service_id in result.services]
     result.reservations = sorted(
         {
@@ -185,14 +279,50 @@ def competence(
     return result
 
 
-def assess(config: Configuration, query: Inquiry) -> Assessment:
+def _view(item: PublishedProvision, state: Validity) -> EvidenceView:
+    view = EvidenceView.model_validate(item)
+    if state.reason == "unverified_evidence":
+        # Um texto «verified» com este motivo denunciaria a fonte restrita.
+        view.evidence_status = "unverified"
+    return view
+
+
+def _reference_competence(
+    active: Configuration, query: Inquiry, sources: Sequence[PublishedProvision]
+) -> Competence:
+    items = {p.id: p for p in active.provisions}
+    relations = [r for r in active.relations if r.references() <= items.keys()]
+    inactive = [r for r in active.relations if not r.references() <= items.keys()]
+    withheld = _withheld_targets(inactive, query, sources, relations)
+    states = {k: validity(p, query, relations, withheld=k in withheld) for k, p in items.items()}
+    return competence(active.services, items, states, query, withheld)
+
+
+def assess(
+    config: Configuration,
+    query: Inquiry,
+    withheld_relations: Sequence[Relation] = (),
+    active: Configuration | None = None,
+    sources: Sequence[PublishedProvision] = (),
+) -> Assessment:
+    """Avalia o que o requerente pode ver.
+
+    ``withheld_relations`` são as relações retiradas pela autorização, ``active``
+    a configuração com todas as fontes ativas e ``sources`` as disposições
+    publicadas. Só impedem afirmar a vigência ou a competência: nunca entram no
+    resultado.
+    """
+    withheld = _withheld_targets(withheld_relations, query, sources, config.relations)
     items = {p.id: p for p in config.provisions}
     selected = set(query.provision_ids) if query.provision_ids is not None else set(items)
-    states = {key: validity(item, query, config.relations) for key, item in items.items()}
+    states = {
+        key: validity(item, query, config.relations, withheld=key in withheld)
+        for key, item in items.items()
+    }
     applicable = {key for key, v in states.items() if key in selected and v.status == "applicable"}
     return Assessment(
         version=config.version,
-        provisions=[EvidenceView.model_validate(p) for p in config.provisions if p.id in selected],
+        provisions=[_view(p, states[p.id]) for p in config.provisions if p.id in selected],
         validity={key: v for key, v in states.items() if key in selected},
         relations=[
             r
@@ -200,5 +330,12 @@ def assess(config: Configuration, query: Inquiry) -> Assessment:
             if r.from_provision in selected or r.to_provision in selected
         ],
         precedence=precedence(items, applicable, config.relations, query),
-        competence=competence(config.services, items, states, query),
+        competence=competence(
+            config.services,
+            items,
+            states,
+            query,
+            withheld,
+            _reference_competence(active, query, sources) if active else None,
+        ),
     )

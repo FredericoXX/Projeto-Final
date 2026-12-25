@@ -13,7 +13,7 @@ separados dos testes automáticos e da avaliação da dissertação.
    repositório**. Manter os originais e as notas também fora da árvore Git.
 2. Em `backend/`, com o ambiente virtual ativo e a ligação apontada à base
    de conferência, executar `alembic upgrade head` e `alembic current`.
-   Para a versão do Momento 7, a revisão esperada é `b712ad507ed3`.
+   A revisão esperada é `c936e1f0a7b4` (Momento 8).
    Iniciar a aplicação com `python -m uvicorn app.main:app --host 127.0.0.1`.
 3. Abrir [a documentação interativa local](http://127.0.0.1:8000/docs).
    Usar `POST /api/v1/auth/login` e autorizar a sessão local de
@@ -21,7 +21,8 @@ separados dos testes automáticos e da avaliação da dissertação.
    Não são necessários modelos externos, chaves de fornecedor ou a API institucional.
 4. Confirmar que a conta é da instituição de ensaio. Usar as permissões
    adequadas a cada fonte desde o carregamento. Uma lista de papéis vazia
-   permite leitura a todas as contas autenticadas dessa instituição.
+   permite leitura a todas as contas autenticadas dessa instituição. A consulta
+   sem conta exige `is_public: true` no documento, antes de publicar.
 
 ## Carregar e comparar
 
@@ -154,6 +155,34 @@ vigência e a precedência, fornecer `interventions: []`.
   "interventions": ["act"]
 }
 ```
+
+### Pesquisar
+
+Em `POST /evidence/search`, enviar por exemplo
+`{"query": "matrícula", "reference_date": "2026-10-01"}`. Conferir o estado, o
+motivo e a `configuration_version`. Uma norma fora de vigor deve aparecer
+assinalada, acompanhada da substituta visível.
+
+### Publicar de novo uma configuração anterior
+
+As configurações publicadas antes do Momento 8 não têm fragmentos. Continuam
+consultáveis em `evaluate`, mas a pesquisa responde `503`. As versões são
+imutáveis, pelo que não se acrescentam fragmentos a uma versão existente.
+
+1. Confirmar os papéis de cada documento e marcar com `is_public` os que podem
+   ser consultados sem conta, em `PATCH /documents/{document_id}`.
+2. Obter a versão em `GET /evidence/configurations/{number}`.
+3. Enviar em `POST /evidence/configurations` um corpo com `provision_ids` (os
+   valores `id` de `provisions`) e com `relations`, `services`, `material_facts` e
+   `max_alternatives` copiados sem alterações.
+4. Confirmar que foi criada uma versão com número novo e repetir a pesquisa.
+
+A nova versão usa o texto, os papéis e os metadados **atuais**. Se uma disposição
+tiver sido revista depois da publicação anterior, a alteração é incluída. Se
+estiver em rascunho ou o documento estiver inativo, a publicação é recusada com
+`409`. A versão anterior mantém-se para auditoria.
+
+### Interpretar a avaliação
 
 | Verificação | Como interpretar |
 | --- | --- |

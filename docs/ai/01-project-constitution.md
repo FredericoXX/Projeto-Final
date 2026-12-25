@@ -18,8 +18,15 @@ do que nenhuma.
 
 - A aplicação e os services **devem** aplicar filtros por instituição em todas
   as leituras e escritas. É aqui que o isolamento é efetivamente decidido.
-- A identidade institucional usada para autorização vem sempre do utilizador
-  autenticado, nunca do payload ou do caminho do pedido.
+- A identidade institucional usada para autorização nunca vem do payload nem do
+  caminho do pedido. Tem uma de duas origens:
+  - numa **sessão autenticada**, a instituição do utilizador;
+  - numa **sessão pública**, sem conta, a única instituição que a instalação
+    serve ao público, definida na configuração do servidor. Sem configuração
+    válida, o acesso público fica desativado.
+- Uma sessão pública só alcança conteúdo marcado expressamente como público.
+  A ausência de restrição por papel autoriza as contas da instituição, nunca
+  o público.
 - As constraints e as foreign keys compostas da base de dados garantem
   **integridade relacional**: impedem que linhas de instituições diferentes
   fiquem relacionadas entre si.

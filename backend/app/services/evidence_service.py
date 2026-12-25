@@ -1,12 +1,24 @@
 """Publicação atómica e leitura da evidência por instituição e versão."""
 
+from typing import NamedTuple
+from uuid import UUID
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
+from app.core.text_normalization import normalize_text
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
-from app.models.evidence import EvidenceConfiguration, Provision, ProvisionRelation, ServiceCatalog
+from app.models.evidence import (
+    EvidenceConfiguration,
+    Provision,
+    ProvisionFragment,
+    ProvisionRelation,
+    ServiceCatalog,
+)
+from app.models.public_access import AccessRefusal
 from app.models.user import User
 from app.schemas.evidence import (
     Assessment,
@@ -20,12 +32,17 @@ from app.schemas.evidence import (
     Relation,
     Version,
 )
+from app.services.access_context import AccessContext, AuthenticatedAccess
 from app.services.authorization_service import revalidate_actor
+from app.services.document_chunking_service import chunk_text
 from app.services.evidence_rules import assess
 from app.services.provision_service import manager
 
 
-def _snapshot(db: Session, actor: User, data: Publication) -> list[PublishedProvision]:
+def _snapshot(
+    db: Session, actor: User, data: Publication
+) -> list[tuple[PublishedProvision, str]]:
+    """Disposições a publicar, cada uma com o idioma do seu documento."""
     ids = set(data.provision_ids)
     sources = db.execute(
         select(Provision, DocumentVersion, Document)
@@ -61,17 +78,25 @@ def _snapshot(db: Session, actor: User, data: Publication) -> list[PublishedProv
             raise ConflictError("Publication requires confirmed provisions from active documents.")
         if item.introduced_by and item.introduced_by not in ids:
             raise ValidationError("Include the introducing article.")
-        snapshot.append(
-            PublishedProvision(
-                **ProvisionRead.model_validate(item).model_dump(),
-                title=doc.title,
-                instrument=Instrument.model_validate(doc),
-                access_roles=doc.access_roles,
-                version_number=version.version_number,
-                checksum_sha256=version.checksum_sha256,
-            )
+        published = PublishedProvision(
+            **ProvisionRead.model_validate(item).model_dump(),
+            title=doc.title,
+            instrument=Instrument.model_validate(doc),
+            access_roles=doc.access_roles,
+            is_public=doc.is_public,
+            version_number=version.version_number,
+            checksum_sha256=version.checksum_sha256,
         )
+        snapshot.append((published, doc.language))
     return snapshot
+
+
+def _fragments(text: str) -> list[str]:
+    """Texto confirmado inteiro ou, se exceder o limite, dividido para pesquisa."""
+    size = settings.document_chunk_size_chars
+    if len(text) <= size:
+        return [text]
+    return [c.content for c in chunk_text(text, size, settings.document_chunk_overlap_chars)]
 
 
 def publish(db: Session, user: User, data: Publication) -> Version:
@@ -87,12 +112,28 @@ def publish(db: Session, user: User, data: Publication) -> Version:
         institution_id=actor.institution_id,
         version=(previous or 0) + 1,
         published_by=actor.id,
-        provisions=[p.model_dump(mode="json") for p in items],
+        provisions=[p.model_dump(mode="json") for p, _ in items],
         material_facts=data.material_facts,
         max_alternatives=data.max_alternatives,
     )
     db.add(config)
     db.flush()
+    # Na mesma transação: uma versão nova nunca fica visível sem fragmentos.
+    pieces = [(p, language, part) for p, language in items for part in _fragments(p.text)]
+    for position, (item, language, content) in enumerate(pieces):
+        db.add(
+            ProvisionFragment(
+                configuration_id=config.id,
+                institution_id=actor.institution_id,
+                provision_id=item.id,
+                position=position,
+                title=item.title,
+                locator=item.locator,
+                language=language,
+                content=content,
+                normalized_content=normalize_text(content),
+            )
+        )
     for r in data.relations:
         db.add(
             ProvisionRelation(
@@ -120,10 +161,10 @@ def versions(db: Session, user: User) -> list[Version]:
     return [Version.model_validate(row) for row in rows]
 
 
-def _load(db: Session, actor: User, number: int) -> Configuration:
+def load(db: Session, institution_id: UUID, number: int) -> Configuration:
     config = db.scalar(
         select(EvidenceConfiguration).where(
-            EvidenceConfiguration.institution_id == actor.institution_id,
+            EvidenceConfiguration.institution_id == institution_id,
             EvidenceConfiguration.version == number,
         )
     )
@@ -132,7 +173,7 @@ def _load(db: Session, actor: User, number: int) -> Configuration:
     links = db.scalars(
         select(ProvisionRelation)
         .where(
-            ProvisionRelation.institution_id == actor.institution_id,
+            ProvisionRelation.institution_id == institution_id,
             ProvisionRelation.configuration_id == config.id,
         )
         .order_by(ProvisionRelation.id)
@@ -140,7 +181,7 @@ def _load(db: Session, actor: User, number: int) -> Configuration:
     services = db.scalars(
         select(ServiceCatalog)
         .where(
-            ServiceCatalog.institution_id == actor.institution_id,
+            ServiceCatalog.institution_id == institution_id,
             ServiceCatalog.configuration_id == config.id,
         )
         .order_by(ServiceCatalog.service_id, ServiceCatalog.intervention_kind, ServiceCatalog.id)
@@ -156,36 +197,85 @@ def _load(db: Session, actor: User, number: int) -> Configuration:
 
 
 def get_configuration(db: Session, user: User, number: int) -> Configuration:
-    return _load(db, manager(db, user), number)
+    return load(db, manager(db, user).institution_id, number)
+
+
+class AuthorizedView(NamedTuple):
+    """O que o requerente pode ver e, só para as regras, o que ficou de fora.
+
+    ``withheld``, ``active`` e ``sources`` nunca podem chegar a uma resposta nem a um registo.
+    """
+
+    configuration: Configuration
+    withheld: list[Relation]
+    active: Configuration
+    sources: list[PublishedProvision]
+
+
+def authorized_view(db: Session, config: Configuration, access: AccessContext) -> AuthorizedView:
+    """Reduz a configuração ao que o requerente pode ver."""
+    # O histórico fica intacto. Uma revogação atual restringe também a consulta antiga.
+    doc_ids = {p.document_id for p in config.provisions}
+    # Uma fonte inativa está indisponível para todos, o que não é uma recusa de acesso.
+    active = dict(
+        db.execute(
+            select(Document.id, access.document_filter())
+            .where(
+                Document.institution_id == access.institution_id,
+                Document.id.in_(doc_ids),
+                Document.is_active.is_(True),
+            )
+            .with_for_update(read=True)
+        )
+        .tuples()
+        .all()
+    )
+    visible = [p for p in config.provisions if active.get(p.document_id) and access.permits(p)]
+    ids = {item.id for item in visible}
+    view = config.model_copy(
+        update={
+            "provisions": visible,
+            "relations": [r for r in config.relations if r.references() <= ids],
+            "services": [s for s in config.services if s.source_provision in ids],
+        }
+    )
+    return AuthorizedView(
+        view,
+        [r for r in config.relations if not r.references() <= ids],
+        config.model_copy(
+            update={"provisions": [p for p in config.provisions if p.document_id in active]}
+        ),
+        config.provisions,
+    )
 
 
 def evaluate(db: Session, user: User, number: int, query: Inquiry) -> Assessment:
     actor = revalidate_actor(db, user_id=user.id, institution_id=user.institution_id)
-    config = _load(db, actor, number)
-    # O histórico fica intacto. Uma revogação atual restringe também a consulta antiga.
-    doc_ids = {p.document_id for p in config.provisions}
-    allowed = set(
-        db.scalars(
-            select(Document.id)
-            .where(
-                Document.institution_id == actor.institution_id,
-                Document.id.in_(doc_ids),
-                Document.is_active.is_(True),
-                (func.cardinality(Document.access_roles) == 0)
-                | Document.access_roles.contains([actor.role]),
-            )
-            .with_for_update(read=True)
+    config = load(db, actor.institution_id, number)
+    view, withheld, active, sources = authorized_view(
+        db, config, AuthenticatedAccess(actor.institution_id, actor.role)
+    )
+    requested = set(query.provision_ids or [])
+    if not requested <= {p.id for p in view.provisions}:
+        if requested & ({p.id for p in active.provisions} - {p.id for p in view.provisions}):
+            _record_refusal(db, actor)
+        raise NotFoundError("Provision not found.")
+    return assess(view, query, withheld, active, sources)
+
+
+def _record_refusal(db: Session, actor: User) -> None:
+    """POL-00: regista a decisão e o fundamento, sem identificar o recurso.
+
+    Só há recusa quando o requerente indica uma disposição que existe, está ativa
+    e lhe está vedada. A resposta continua igual à de um identificador inexistente.
+    """
+    db.add(
+        AccessRefusal(
+            institution_id=actor.institution_id,
+            user_id=actor.id,
+            role=actor.role,
+            operation="evidence_evaluate",
+            ground="source_not_authorized",
         )
     )
-    visible = [
-        p
-        for p in config.provisions
-        if p.document_id in allowed and (not p.access_roles or actor.role in p.access_roles)
-    ]
-    ids = {item.id for item in visible}
-    if query.provision_ids and not set(query.provision_ids) <= ids:
-        raise NotFoundError("Provision not found.")
-    config.provisions = visible
-    config.relations = [r for r in config.relations if r.references() <= ids]
-    config.services = [s for s in config.services if s.source_provision in ids]
-    return assess(config, query)
+    db.commit()

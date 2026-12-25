@@ -24,6 +24,19 @@ _STRUCTURE_TYPES_SQL = ", ".join(f"'{value}'" for value in STRUCTURE_TYPES)
 _CHUNKING_STRATEGIES_SQL = ", ".join(f"'{value}'" for value in CHUNKING_STRATEGIES)
 
 
+# Partilhada com os fragmentos das disposições: a pesquisa lexical exige que
+# ambas as tabelas indexem o texto da mesma forma.
+SEARCH_VECTOR_SQL = (
+    "CASE "
+    "WHEN lower(split_part(language, '-', 1)) = 'pt' "
+    "THEN to_tsvector('portuguese'::regconfig, normalized_content) "
+    "WHEN lower(split_part(language, '-', 1)) = 'en' "
+    "THEN to_tsvector('english'::regconfig, normalized_content) "
+    "ELSE to_tsvector('simple'::regconfig, normalized_content) "
+    "END"
+)
+
+
 class DocumentChunk(Base):
     """Segmento (chunk) do texto extraído de uma versão de documento.
 
@@ -160,16 +173,7 @@ class DocumentChunk(Base):
     # input do utilizador. Ver app.retrieval.fts_config.
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR,
-        Computed(
-            "CASE "
-            "WHEN lower(split_part(language, '-', 1)) = 'pt' "
-            "THEN to_tsvector('portuguese'::regconfig, normalized_content) "
-            "WHEN lower(split_part(language, '-', 1)) = 'en' "
-            "THEN to_tsvector('english'::regconfig, normalized_content) "
-            "ELSE to_tsvector('simple'::regconfig, normalized_content) "
-            "END",
-            persisted=True,
-        ),
+        Computed(SEARCH_VECTOR_SQL, persisted=True),
         nullable=True,
     )
 

@@ -56,12 +56,25 @@ def acquire_document_lifecycle_lock(db: Session, document_id: uuid.UUID) -> None
 
 # Campos NOT NULL na base: um null explícito no PATCH seria um erro de
 # base de dados; é rejeitado aqui como erro de validação (422).
-_NON_NULLABLE_FIELDS = ("title", "language", "official_source", "is_active", "access_roles")
+_NON_NULLABLE_FIELDS = (
+    "title",
+    "language",
+    "official_source",
+    "is_active",
+    "access_roles",
+    "is_public",
+)
 
 
 def _validate_validity_range(valid_from: date | None, valid_until: date | None) -> None:
     if valid_from is not None and valid_until is not None and valid_from > valid_until:
         msg = "valid_from must not be after valid_until"
+        raise ValidationError(msg)
+
+
+def _validate_public_access(is_public: bool, access_roles: list[str]) -> None:
+    if is_public and access_roles:
+        msg = "A public document must not restrict access_roles"
         raise ValidationError(msg)
 
 
@@ -82,6 +95,7 @@ def _revalidate_manager(db: Session, manager: User) -> User:
 
 def create_document(db: Session, manager: User, data: DocumentCreate) -> Document:
     manager = _revalidate_manager(db, manager)
+    _validate_public_access(data.is_public, data.access_roles)
     institution = get_institution(db, manager.institution_id)
     # Reutiliza a mesma regra de idioma das conversas/mensagens: omitido
     # herda o default da instituição; fornecido tem de ser suportado.
@@ -100,6 +114,7 @@ def create_document(db: Session, manager: User, data: DocumentCreate) -> Documen
         source_url=data.source_url,
         official_source=data.official_source,
         access_roles=data.access_roles,
+        is_public=data.is_public,
         valid_from=data.valid_from,
         valid_until=data.valid_until,
     )
@@ -218,6 +233,11 @@ def update_document(
     resulting_from = changes.get("valid_from", document.valid_from)
     resulting_until = changes.get("valid_until", document.valid_until)
     _validate_validity_range(resulting_from, resulting_until)
+
+    _validate_public_access(
+        changes.get("is_public", document.is_public),
+        changes.get("access_roles", document.access_roles),
+    )
 
     for field, value in changes.items():
         setattr(document, field, value)

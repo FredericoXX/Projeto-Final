@@ -56,6 +56,7 @@ from app.documents.retrievability import (
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.document_version import DocumentVersion
+from app.models.evidence import ProvisionFragment
 from app.retrieval.base import (
     Evidence,
     RetrievalContext,
@@ -89,6 +90,9 @@ from app.retrieval.reranking import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Tabelas com o mesmo par ``content``/``search_vector``.
+type SearchSource = type[DocumentChunk] | type[ProvisionFragment]
 
 # Semântica do score devolvido por este retriever. Constante: não depende da
 # pergunta nem do resultado, só da política de scoring do módulo de reranking.
@@ -501,20 +505,20 @@ class PostgresLexicalRetriever:
             lexical_match: ColumnElement[bool] = indexed_match
             score = indexed_rank.label("score")
         else:
-            content_vector = _content_vector(context.language)
+            accented_vector = content_vector(context.language)
             # A mesma variante, pelas duas vias, dentro do mesmo statement: a
             # disjunção não relaxa a consulta, porque ambos os lados exigem a
             # mesma tsquery (conjuntiva ou disjuntiva conforme a variante).
             # É isso que mantém honesto o rótulo ``strategy``: um candidato
             # admitido pela variante ``reduced_and`` satisfez a conjunção,
             # tenha-o feito no vetor indexado ou no acentuado.
-            lexical_match = or_(indexed_match, content_vector.op("@@")(accented_ts_query))
+            lexical_match = or_(indexed_match, accented_vector.op("@@")(accented_ts_query))
             # O desempate dentro da quota usa o melhor dos dois ranks. Usar só
             # o indexado daria 0.0 a toda a linha recuperada pela via
             # acentuada, e a quota expulsá-la-ia antes de a elegibilidade a
             # ver — o candidato existiria e nunca seria avaliado.
             score = func.greatest(
-                indexed_rank, func.ts_rank_cd(content_vector, accented_ts_query)
+                indexed_rank, func.ts_rank_cd(accented_vector, accented_ts_query)
             ).label("score")
 
         statement = (
@@ -685,7 +689,10 @@ def _fts_matched_terms_column(
 
 
 def fts_match_columns(
-    probe_terms: tuple[str, ...], language: str, accent_map: Mapping[str, str] | None
+    probe_terms: tuple[str, ...],
+    language: str,
+    accent_map: Mapping[str, str] | None,
+    source: SearchSource = DocumentChunk,
 ):
     """As duas colunas de sonda morfológica, para reutilização fora do retriever.
 
@@ -705,16 +712,19 @@ def fts_match_columns(
         _fts_matched_terms_column(
             probe_terms,
             language,
-            vector=DocumentChunk.search_vector,
+            vector=source.search_vector,
             param_name="indexed_probe",
             label="indexed_fts_matched_terms",
         ),
-        _content_probe_column(probe_terms, language, accent_map),
+        _content_probe_column(probe_terms, language, accent_map, source),
     )
 
 
 def _content_probe_column(
-    probe_terms: tuple[str, ...], language: str, accent_map: Mapping[str, str] | None
+    probe_terms: tuple[str, ...],
+    language: str,
+    accent_map: Mapping[str, str] | None,
+    source: SearchSource = DocumentChunk,
 ):
     """Sonda morfológica contra o ``content`` original, ou o array vazio.
 
@@ -728,14 +738,14 @@ def _content_probe_column(
     return _fts_matched_terms_column(
         probe_terms,
         language,
-        vector=_content_vector(language),
+        vector=content_vector(language, source),
         param_name="content_probe",
         label="content_fts_matched_terms",
         accent_map=accent_map,
     )
 
 
-def _content_vector(language: str):
+def content_vector(language: str, source: SearchSource = DocumentChunk):
     """``to_tsvector`` calculado na hora sobre o ``content`` **original**.
 
     O ``search_vector`` é uma coluna gerada sobre ``normalized_content``, texto
@@ -752,7 +762,7 @@ def _content_vector(language: str):
     """
     return func.to_tsvector(
         cast(literal(resolve_fts_config(language).value), REGCONFIG),
-        DocumentChunk.content,
+        source.content,
     )
 
 

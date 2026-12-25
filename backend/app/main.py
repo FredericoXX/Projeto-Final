@@ -10,6 +10,7 @@ from app.api.routes.documents import router as documents_router
 from app.api.routes.evidence import router as evidence_router
 from app.api.routes.health import router as health_router
 from app.api.routes.institutions import router as institutions_router
+from app.api.routes.public import router as public_router
 from app.api.routes.retrieval import router as retrieval_router
 from app.api.routes.users import router as users_router
 from app.core.config import settings
@@ -58,6 +59,8 @@ app.include_router(
 )
 
 app.include_router(evidence_router, prefix="/api/v1")
+
+app.include_router(public_router, prefix="/api/v1")
 
 app.include_router(
     retrieval_router,
