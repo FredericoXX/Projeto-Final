@@ -108,9 +108,9 @@ POSTGRES_USER=assistant_user
 POSTGRES_PASSWORD=change_me
 POSTGRES_HOST_PORT=5433
 
-DATABASE_URL=postgresql+psycopg://assistant_user:change_me@localhost:5433/institutional_assistant
+DATABASE_URL=postgresql+psycopg://assistant_user:change_me@127.0.0.1:5433/institutional_assistant
 
-TEST_DATABASE_URL=postgresql+psycopg://assistant_user:change_me@localhost:5433/institutional_assistant_test
+TEST_DATABASE_URL=postgresql+psycopg://assistant_user:change_me@127.0.0.1:5433/institutional_assistant_test
 
 ANSWER_GENERATOR_PROVIDER=openai
 ANSWERING_DEFAULT_TOP_K=5
@@ -122,11 +122,11 @@ OPENAI_API_KEY=
 OPENAI_MODEL=
 OPENAI_TIMEOUT_SECONDS=30
 
-JWT_SECRET_KEY=change_me_dev_secret_with_at_least_32_characters
+JWT_SECRET_KEY=
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 
-BOOTSTRAP_TOKEN=change_me_dev_bootstrap_token
+BOOTSTRAP_TOKEN=
 
 DOCUMENT_STORAGE_PATH=storage/documents
 DOCUMENT_MAX_FILE_SIZE_MB=20
@@ -139,15 +139,19 @@ RETRIEVAL_MIN_RELEVANCE_SCORE=0.05
 
 Os valores definidos em `DATABASE_URL` devem corresponder aos valores de `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` e `POSTGRES_HOST_PORT`.
 
+Se a palavra-passe tiver caracteres especiais, codifique-os em `DATABASE_URL` e `TEST_DATABASE_URL`: por exemplo, `@` escreve-se `%40`, `:` escreve-se `%3A` e `%` escreve-se `%25`. Em `POSTGRES_PASSWORD`, escreva a palavra-passe sem codificação. Com um `@` por codificar, a ligação falha e parte da palavra-passe pode aparecer na mensagem de erro.
+
 A variável `TEST_DATABASE_URL` identifica uma base de dados dedicada aos testes. Esta separação evita que os testes alterem ou eliminem dados utilizados no ambiente de desenvolvimento.
 
 As variáveis `ANSWER_GENERATOR_PROVIDER`, `ANSWERING_DEFAULT_TOP_K`, `ANSWERING_MAX_TOP_K`, `ANSWERING_MAX_CONTEXT_CHARS` e `ANSWERING_MAX_ANSWER_CHARS` configuram a geração experimental de respostas fundamentadas nos endpoints `POST /api/v1/answering/ask` e `POST /api/v1/conversations/{conversation_id}/ask` — ver [`docs/answering.md`](answering.md): o provider ativo, o número de evidências recuperadas por omissão e no máximo, o limite do payload JSON de contexto enviado ao gerador e o limite da resposta gerada. O `default_top_k` não pode exceder o `max_top_k`; a aplicação recusa arrancar com valores inválidos.
 
 As variáveis `OPENAI_API_KEY`, `OPENAI_MODEL` e `OPENAI_TIMEOUT_SECONDS` configuram o adapter OpenAI. **A aplicação inicia sem a chave**: a ausência de `OPENAI_API_KEY`/`OPENAI_MODEL` só produz efeito quando um dos endpoints de answering precisa de gerar (responde `503`); perguntas sem evidências continuam a devolver o fallback sem contactar o fornecedor. A chave real deve existir apenas no `.env` local, nunca no repositório, nos logs ou nas respostas. O adapter usa `max_retries=0` e regista somente metadados operacionais controlados, sem mensagens ou tracebacks do SDK. Os testes correm sem rede e sem credenciais.
 
-A variável `JWT_SECRET_KEY` assina os tokens de autenticação emitidos em `POST /api/v1/auth/login`; deve ter pelo menos 32 caracteres e um valor diferente do exemplo em qualquer ambiente partilhado. `JWT_ALGORITHM` e `ACCESS_TOKEN_EXPIRE_MINUTES` controlam o algoritmo de assinatura e a validade do token (em minutos).
+A variável `JWT_SECRET_KEY` assina os tokens de autenticação emitidos em `POST /api/v1/auth/login`; é obrigatória e vem vazia no exemplo, pelo que a aplicação recusa arrancar até ser preenchida. Gere um valor próprio com `python -c "import secrets; print(secrets.token_urlsafe(48))"`. `JWT_ALGORITHM` e `ACCESS_TOKEN_EXPIRE_MINUTES` controlam o algoritmo de assinatura e a validade do token (em minutos).
 
-A variável `BOOTSTRAP_TOKEN` é um segredo temporário que substitui, nesta fase do protótipo, um papel de administração de plataforma que ainda não existe. É exigida no cabeçalho `X-Bootstrap-Token` para criar uma instituição, registar o seu primeiro administrador e reativar/desativar uma instituição — ver secção 12 abaixo. Se não estiver definida (ou não corresponder ao cabeçalho enviado), esses três endpoints recusam o pedido com `401`.
+A variável `BOOTSTRAP_TOKEN` é um segredo temporário que substitui, nesta fase do protótipo, um papel de administração de plataforma que ainda não existe. É exigida no cabeçalho `X-Bootstrap-Token` para criar uma instituição, registar o seu primeiro administrador e reativar/desativar uma instituição — ver secção 12 abaixo. Se não estiver definida (ou não corresponder ao cabeçalho enviado), esses três endpoints recusam o pedido com `401`. Gere o valor com o comando anterior e volte a deixá-lo vazio depois da inicialização (secção 12.6).
+
+**Servidores partilhados.** Defina `ENVIRONMENT=production`. Fora de `development` e `test`, a aplicação recusa arrancar com os valores de exemplo de `JWT_SECRET_KEY`, de `BOOTSTRAP_TOKEN` ou da palavra-passe em `DATABASE_URL`, e com uma chave JWT de menos de 32 caracteres. Com `ENVIRONMENT=development` esta proteção não atua.
 
 A variável opcional `INSTITUTIONAL_DATA_PROVIDER` (padrão `disabled`) controla a integração preparatória de pedidos académicos. Com `disabled`, a aplicação arranca sem API externa nem credenciais e ninguém vê dados simulados. `mock` ativa o adaptador simulado, com dados sintéticos fixos, e só é aceite com `ENVIRONMENT=development` ou `test` — noutro ambiente a aplicação recusa arrancar. Não existe adaptador real nem SSO; ver [`docs/institutional-access.md`](institutional-access.md).
 
@@ -217,6 +221,14 @@ docker compose exec database psql -U assistant_user -d institutional_assistant -
 ```
 
 A lista de extensões deve incluir `vector`.
+
+A porta é publicada só em `127.0.0.1`: a base de dados não aceita ligações de outras máquinas. Num `.env` já existente, substitua `localhost` por `127.0.0.1` em `DATABASE_URL` e `TEST_DATABASE_URL` antes de recriar o contentor. Em Windows, `localhost` pode resolver primeiro para o endereço IPv6 `::1`, onde a porta não está publicada, e cada ligação demora então cerca de dois minutos. Um contentor criado antes desta alteração conserva a publicação anterior até ser recriado com `docker compose up -d`, que mantém os dados.
+
+`POSTGRES_PASSWORD` só tem efeito quando o volume é criado. Para mudar a palavra-passe de uma base existente, sem perder dados, execute o comando seguinte, que a pede sem a mostrar, e atualize depois `POSTGRES_PASSWORD` e `DATABASE_URL` no `.env`. Atualize também `TEST_DATABASE_URL`, se usar a mesma conta PostgreSQL:
+
+```powershell
+docker compose exec database psql -U assistant_user -d institutional_assistant -c "\password"
+```
 
 ---
 
@@ -438,6 +450,10 @@ X-Bootstrap-Token: <valor de BOOTSTRAP_TOKEN>
 
 Este endpoint só aceita o campo `is_active`; qualquer outro campo no payload é rejeitado. Não existe (nem está planeado nesta fase) um papel `platform_admin` completo ou uma interface administrativa — este é um mecanismo temporário e explícito.
 
+### 12.6 Retirar o token depois da instalação
+
+Terminada a inicialização, deixe `BOOTSTRAP_TOKEN` vazio no `.env` e reinicie a API. Os três endpoints passam a responder `401`. Quem tiver o token pode criar instituições e desativar as existentes, pelo que só deve estar definido enquanto for necessário.
+
 ---
 
 ## 13. Execução dos testes e validação de qualidade
@@ -550,7 +566,7 @@ Altere o valor de `POSTGRES_HOST_PORT` no ficheiro `.env` para uma porta dispon�
 
 ```env
 POSTGRES_HOST_PORT=5434
-DATABASE_URL=postgresql+psycopg://assistant_user:change_me@localhost:5434/institutional_assistant
+DATABASE_URL=postgresql+psycopg://assistant_user:change_me@127.0.0.1:5434/institutional_assistant
 ```
 
 Depois, reinicie o serviço:

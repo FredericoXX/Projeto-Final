@@ -11,16 +11,29 @@ import { OfficialBadge } from '../../components/common/StatusBadge';
 import { FormActions } from '../../components/forms/FormActions';
 import { errorTranslationKey } from '../../api/errors';
 import { formatDate, formatDateTime, safeHttpUrl } from '../../lib/format';
+import { ACCESS_ROLES } from '../../types/documents';
 import type { DocumentCreateRequest, DocumentFilters } from '../../types/documents';
 
 const PAGE_SIZE = 20;
 
 type TriState = 'all' | 'true' | 'false';
 
+// '' = ainda por escolher. Para a API, a lista de papéis vazia significa toda a
+// instituição; o formulário obriga a dizê-lo, em vez de o assumir por esquecimento.
+type Audience = '' | 'institution' | 'roles';
+
 function toBool(value: TriState): boolean | undefined {
   if (value === 'all') return undefined;
   return value === 'true';
 }
+
+// Separa as opções lado a lado, para não haver dúvida sobre a que texto pertence
+// cada botão.
+const OPTIONS_STYLE = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 'var(--space-2) var(--space-4)',
+} as const;
 
 // Valores padrão restaurados após Guardar e Novo / Cancelar. O chat usa
 // official_only=true por omissão, por isso um documento novo nasce como
@@ -32,6 +45,8 @@ const EMPTY_DOCUMENT_FORM = {
   language: '',
   source_url: '',
   official_source: true,
+  audience: '' as Audience,
+  access_roles: [] as string[],
   valid_from: '',
   valid_until: '',
 };
@@ -81,9 +96,18 @@ export function DocumentsPage() {
       setFormError(t('form.invalidDateRange'));
       return null;
     }
+    if (!form.audience) {
+      setFormError(t('documents.audience.required'));
+      return null;
+    }
+    if (form.audience === 'roles' && form.access_roles.length === 0) {
+      setFormError(t('documents.audience.roleRequired'));
+      return null;
+    }
     const payload: DocumentCreateRequest = {
       title: form.title.trim(),
       official_source: form.official_source,
+      access_roles: form.audience === 'roles' ? form.access_roles : [],
     };
     if (form.description.trim()) payload.description = form.description.trim();
     if (form.language.trim()) payload.language = form.language.trim();
@@ -229,6 +253,47 @@ export function DocumentsPage() {
               />
               {t('documents.field.official')}
             </label>
+            <fieldset className="form-fieldset field-full">
+              <legend className="field-label">{t('documents.audience.legend')}</legend>
+              <div style={OPTIONS_STYLE}>
+                {(['institution', 'roles'] as const).map((audience) => (
+                  <label key={audience} className="checkbox-field">
+                    <input
+                      type="radio"
+                      name="doc-audience"
+                      checked={form.audience === audience}
+                      onChange={() => updateForm('audience', audience)}
+                    />
+                    {t(`documents.audience.${audience}`)}
+                  </label>
+                ))}
+              </div>
+              {form.audience === 'roles' && (
+                <div
+                  role="group"
+                  aria-label={t('documents.field.accessRoles')}
+                  style={OPTIONS_STYLE}
+                >
+                  {ACCESS_ROLES.map((role) => (
+                    <label key={role} className="checkbox-field">
+                      <input
+                        type="checkbox"
+                        checked={form.access_roles.includes(role)}
+                        onChange={(e) =>
+                          updateForm(
+                            'access_roles',
+                            e.target.checked
+                              ? [...form.access_roles, role]
+                              : form.access_roles.filter((item) => item !== role),
+                          )
+                        }
+                      />
+                      {role}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
           </fieldset>
           {formError && <InlineError message={formError} />}
           <FormActions

@@ -114,6 +114,11 @@ export const en: Record<keyof typeof pt, string> = {
   'documents.accessRolesHint':
     'With no role selected, the document can ground answers for every role in the institution.',
   'documents.accessRolesAll': 'All roles',
+  'documents.audience.legend': 'Who can consult it',
+  'documents.audience.institution': 'The whole institution',
+  'documents.audience.roles': 'Only the selected roles',
+  'documents.audience.required': 'Choose who can consult the document.',
+  'documents.audience.roleRequired': 'Select at least one role.',
   'documents.field.updatedAt': 'Updated',
   'documents.create': 'Create document',
   'documents.creating': 'Creating…',
