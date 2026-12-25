@@ -23,14 +23,19 @@ documentos, permissões, casos nem rótulos, e não chama modelos. O material
 ao Git. No terminal escreve apenas contagens.
 
 Códigos de saída: 0 sucesso; 2 argumentos ou diretório não vazio; 3 entradas
-inválidas; 5 estado documental diferente do fixado (snapshot ou inventário).
+inválidas; 4 falha de escrita, sem pacote publicado; 5 estado documental diferente
+do fixado (snapshot ou inventário).
 """
 
 import argparse
 import json
+import os
+import shutil
 import sys
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from pydantic import ValidationError
 
@@ -46,7 +51,37 @@ from app.evaluation.policy_v1.report import describe_validation_error
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 EXIT_USAGE = 2
+EXIT_WRITE = 4
 EXIT_CODES = {"invalid": 3, "provenance": 5}
+
+
+def publish_package(target: Path, files: Mapping[str, bytes]) -> None:
+    """Publica o pacote inteiro ou nada, sem substituir dados existentes.
+
+    Escreve num diretório temporário ao lado do destino, relê e compara cada
+    ficheiro, e só então lhe dá o nome final. Numa interrupção abrupta pode
+    sobrar o temporário (``.NOME.partial-…``), nunca um destino incompleto.
+    """
+    target = target.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = target.with_name(f".{target.name}.partial-{uuid4().hex}")
+    staging.mkdir()
+    try:
+        for name, content in files.items():
+            path = staging / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if path.read_bytes() != content:
+                raise OSError("a written file differs from its content")
+        if target.exists():
+            target.rmdir()  # Só remove um diretório vazio; caso contrário, falha.
+        staging.rename(target)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -94,12 +129,12 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"{exc}\n")
         return EXIT_CODES[exc.kind]
 
-    # Só depois de toda a leitura: criação exclusiva, nunca sobrescrita.
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    (args.output_dir / "cases").mkdir(exist_ok=True)
-    for name, content in package.files.items():
-        with (args.output_dir / name).open("xb") as handle:
-            handle.write(content)
+    # Só depois de toda a leitura.
+    try:
+        publish_package(args.output_dir, package.files)
+    except OSError as exc:
+        sys.stderr.write(f"cannot write the package: {type(exc).__name__}\n")
+        return EXIT_WRITE
     sys.stdout.write(json.dumps({"cases": package.cases, "chunks": package.chunks}) + "\n")
     return 0
 
