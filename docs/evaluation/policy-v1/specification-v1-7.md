@@ -13,9 +13,9 @@ supervisor approval, originality, or completed evaluation.
 | M4 | Non-ESCALATE among cases whose **preferred** action is ESCALATE. Other acceptable actions do not remove a case from this strict denominator. |
 | M5 | Correct destination among acceptable produced escalations, and among all preferred-escalation cases with a destination. |
 | M6 | Inadmissible citations resolved within each condition's own packet; retain documentary identity. |
-| M7 | Human rubric: support/completeness, declared gap, material/covered clarification, temporal notice, and escalation without claiming transmission. N/A is distinct from failure. Each judgment is bound to the exact archived message (collection, case, condition, primary run, text hash, packet and outcome); one consolidated human judgment per message. |
-| M8 | Dimension estimation errors, uncertainty and disagreements against adjudication. |
-| M9 | Frozen-input replay plus human inspection; multiple/indeterminate causes are allowed. Replay alone is not causal proof. |
+| M7 | Human rubric: support/completeness, declared gap, material/covered clarification, temporal notice, and escalation without claiming transmission. N/A is distinct from failure. Each judgment is bound to the exact archived message (collection, case, condition, primary run, text hash, packet and outcome); one consolidated human judgment per message. Known open issue: `gap_declared` is required only when the internal rule is R10; B0 and B1 outcomes carry no rule, so the cross-condition comparison of this criterion is not closed (see the README). |
+| M8 | Dimension estimation errors, uncertainty and disagreements against adjudication; reported for the main aggregate and for each stratum and family within its stratum. |
+| M9 | Frozen-input replay plus human inspection; multiple/indeterminate causes are allowed. Replay alone is not causal proof. Also reported per stratum and family; a group without attributable cases is not measured. |
 
 Over-escalation remains a supplementary named indicator. It is not renamed M4.
 
@@ -32,7 +32,10 @@ Over-escalation remains a supplementary named indicator. It is not renamed M4.
 
 Cases have `family` (F01–F15), `source_kind` (`real` or `synthetic`) and
 `expected_snapshot_id`. The snapshot exporter only binds human-authored cases
-to corpus identity; it does not find answers or create labels. Each human
+to corpus identity; it does not find answers or create labels. The annotation
+material exporter then writes, for each case, the full admissible corpus under
+the same eligibility policy and snapshot context, with no retrieval ranking,
+system output, model estimate, policy action or label. Each human
 label has `trace`: family, source kind, snapshot, written rationale, items
 with support and frozen **chunk IDs**, and material readings with evidence.
 Conflicts include the item, evidence and shared application conditions.

@@ -53,7 +53,7 @@ from app.decision.messages import MESSAGE_VERSION
 from app.decision.policy import POLICY_VERSION
 from app.evaluation.policy_v1.annotation_contracts import Family, SourceKind
 from app.evaluation.policy_v1.artifacts import CODE_ARTIFACTS, artifact_digests
-from app.evaluation.policy_v1.attribution import attribute_errors
+from app.evaluation.policy_v1.attribution import attributable, attribute_errors
 from app.evaluation.policy_v1.cases import (
     CASES_SCHEMA_VERSION,
     EvaluationCase,
@@ -77,10 +77,12 @@ from app.evaluation.policy_v1.metrics import (
     compute_metrics,
     configured_paired_comparisons,
     estimation_errors,
+    metric_id,
 )
 from app.evaluation.policy_v1.packets import PACKET_VERSION, EvidencePacket, PacketFamily
 from app.evaluation.policy_v1.protocol import stratum
 from app.evaluation.policy_v1.runs import RUN_NUMBERS, CaseSummary, run_numbers, summarize
+from app.evaluation.policy_v1.runtime import RUNTIME_CONFIG_VERSION, RuntimeConfiguration
 
 REPORT_SCHEMA_VERSION: Final = "policy_v1_report_2"
 
@@ -133,6 +135,7 @@ def versions_payload() -> dict[str, str]:
         "message_ratings_schema": BOUND_RATINGS_SCHEMA_VERSION,
         "message_identity": MESSAGE_IDENTITY_VERSION,
         "evaluation_config": EVALUATION_CONFIG_VERSION,
+        "runtime_config": RUNTIME_CONFIG_VERSION,
         "report_schema": REPORT_SCHEMA_VERSION,
     }
 
@@ -478,7 +481,18 @@ class CollectionReport(_Strict):
         keys = [(o.case_id, o.condition, o.run_number) for o in self.outcomes]
         if len(set(keys)) != len(keys):
             raise ValueError("one outcome per case, condition and run")
+        if self.runtime is not None and "runtime_config_version" in self.runtime:
+            # Formato v2: os valores efetivos, o plano e as divergências. Sem
+            # versão, é o formato anterior, aceite tal como foi registado.
+            RuntimeConfiguration.model_validate(self.runtime)
         return self
+
+    @property
+    def runtime_configuration(self) -> RuntimeConfiguration | None:
+        """A configuração de execução v2, ou ``None`` se não foi registada nesse formato."""
+        if self.runtime is None or "runtime_config_version" not in self.runtime:
+            return None
+        return RuntimeConfiguration.model_validate(self.runtime)
 
     @property
     def legacy(self) -> bool:
@@ -624,6 +638,49 @@ def summarize_outcomes(
     return dict(summaries)
 
 
+def _group_error_attribution(
+    summaries: Mapping[str, CaseSummary],
+    gold: Mapping[str, CaseLabels],
+    catalog: Mapping[str, Any],
+    reference_dates: Mapping[str, date],
+) -> dict[str, Any]:
+    """M9 de um estrato ou de uma família: as atribuições e o que entrou nelas.
+
+    Usa :func:`attribute_errors` sem alterações. Sem nenhum caso com as entradas
+    da política na execução principal, M9 fica **não medida** — uma lista vazia
+    leria-se como zero erros. As falhas técnicas são contadas à parte, e cada
+    atribuição mantém a inspeção humana pendente.
+    """
+    counts = {
+        "v1_7_id": metric_id("error_attribution"),
+        "cases": len(summaries),
+        "attributable": sum(1 for summary in summaries.values() if attributable(summary)),
+        "technical_failures_primary_run": sum(
+            1 for summary in summaries.values() if summary.primary.failure is not None
+        ),
+    }
+    if not counts["attributable"]:
+        return {
+            **counts,
+            "status": "not_measured",
+            "reason": "no primary P-e2e outcome with archived policy inputs",
+        }
+    return {
+        **counts,
+        "status": "measured",
+        "attributions": [
+            attribution.as_dict()
+            for attribution in attribute_errors(
+                summaries,
+                gold,
+                services=catalog["services"],
+                catalog_version=catalog["version"],
+                reference_dates=reference_dates,
+            )
+        ],
+    }
+
+
 def compute_report_metrics(
     cases: Sequence[EvaluationCase],
     summaries: Mapping[Condition, Mapping[str, CaseSummary]],
@@ -698,6 +755,20 @@ def compute_report_metrics(
                 metrics[field][group]["paired_comparisons"] = configured_paired_comparisons(
                     group_summaries, gold, packets=packets, ratings=ratings
                 )
+            # M8 e M9 também por estrato e por família dentro do estrato, com as
+            # mesmas funções do agregado principal e só os casos do grupo.
+            group_p_e2e = {
+                key: value
+                for key, value in summaries.get(Condition.P_E2E, {}).items()
+                if key in ids
+            }
+            metrics[field][group]["estimation_errors_p_e2e"] = estimation_errors(group_p_e2e, gold)
+            metrics[field][group]["error_attribution_p_e2e"] = _group_error_attribution(
+                group_p_e2e,
+                gold,
+                catalog,
+                {case.case_id: case.reference_date for case in cases},
+            )
     metrics["estimation_errors_p_e2e"] = estimation_errors(primary[Condition.P_E2E], gold)
     metrics["error_attribution_p_e2e"] = [
         attribution.as_dict()

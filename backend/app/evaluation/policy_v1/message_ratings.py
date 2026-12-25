@@ -97,6 +97,13 @@ def required_criteria(
     required = set()
     if action == "answer":
         required.add("supported_and_complete")
+    # Limitação conhecida, por decidir: ``gap_declared`` só é exigido quando a
+    # regra interna é R10. Os resultados B0, B1-plena e B1-composição são
+    # arquivados com ``rule=None`` (``conditions.run_b0`` e ``_run_baseline``),
+    # pelo que uma resposta parcial dessas condições não recebe a exigência. A
+    # comparação formal deste critério entre condições não está fechada; mudar
+    # esta regra exige uma definição de aplicabilidade comum aprovada (ver
+    # docs/evaluation/policy-v1/README.md, "Limitação conhecida de M7").
     if rule == "R10":
         required.add("gap_declared")
     if action == "clarify":

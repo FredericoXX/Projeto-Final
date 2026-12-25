@@ -59,6 +59,7 @@ from app.evaluation.policy_v1.freeze import (
     verify_freeze_recipe,
 )
 from app.evaluation.policy_v1.labels import LabelSet, label_set_bytes
+from app.evaluation.policy_v1.runtime import RUNTIME_CONFIG_VERSION, runtime_payload
 from app.models.decision_catalog import InstitutionDecisionCatalog
 from app.schemas.decision_catalog import DecisionCatalogWrite
 
@@ -116,27 +117,17 @@ def prompts_payload() -> dict[str, Any]:
 
 
 def config_payload() -> dict[str, Any]:
-    # A configuração de execução é a única parte que lê ``settings``; importá-la
-    # aqui deixa os restantes artefactos — e a reanálise offline — sem depender
-    # de ``DATABASE_URL`` ou de chaves.
-    from app.core.config import settings
+    """O plano da avaliação e a configuração de execução efetiva.
 
-    return {
-        "evaluation": EVALUATION_CONFIG,
-        "runtime": {
-            "answer_generator_provider": settings.answer_generator_provider,
-            "answer_model": settings.openai_model,
-            "estimator_provider": settings.decision_estimator_provider,
-            "estimator_model": settings.decision_estimator_model or settings.openai_model,
-            "estimator_timeout_seconds": settings.decision_estimator_timeout_seconds,
-            "estimator_max_attempts": settings.decision_estimator_max_attempts,
-            "decision_retrieval_top_k": settings.decision_retrieval_top_k,
-            "answering_default_top_k": settings.answering_default_top_k,
-            "answering_max_context_chars": settings.answering_max_context_chars,
-            "answering_max_answer_chars": settings.answering_max_answer_chars,
-            "retrieval_min_relevance_score": settings.retrieval_min_relevance_score,
-        },
-    }
+    A configuração de execução é a única parte que lê ``settings``
+    (:mod:`app.evaluation.policy_v1.runtime`): os restantes artefactos — e a
+    reanálise offline — não dependem de ``DATABASE_URL`` nem de chaves.
+    """
+    return {"evaluation": EVALUATION_CONFIG, "runtime": runtime_payload()}
+
+
+#: Versão do artefacto ``config``: o plano e o formato da configuração de execução.
+CONFIG_ARTIFACT_VERSION: Final = f"{EVALUATION_CONFIG['version']}+{RUNTIME_CONFIG_VERSION}"
 
 
 def code_artifacts(names: Sequence[str] = CODE_ARTIFACTS) -> list[FrozenArtifact]:
@@ -145,7 +136,7 @@ def code_artifacts(names: Sequence[str] = CODE_ARTIFACTS) -> list[FrozenArtifact
         "policy": (POLICY_VERSION, policy_payload),
         "schema": ("policy_v1_schemas_1", schema_payload),
         "prompts": (B1_PROMPT_VERSION, prompts_payload),
-        "config": (str(EVALUATION_CONFIG["version"]), config_payload),
+        "config": (CONFIG_ARTIFACT_VERSION, config_payload),
     }
     artifacts = []
     for name in names:

@@ -144,6 +144,12 @@ def _differs(estimated: PolicyInput, oracle: PolicyInput, group: str) -> bool:
     )
 
 
+def attributable(summary: CaseSummary) -> bool:
+    """A execução principal arquivou as entradas da política: sem falha técnica e
+    com estimativas. Só estes casos entram no replay."""
+    return summary.primary.failure is None and summary.primary.estimates is not None
+
+
 def attribute_errors(
     summaries: Mapping[str, CaseSummary],
     gold: Mapping[str, CaseLabels],
@@ -157,7 +163,7 @@ def attribute_errors(
     for case_id, summary in sorted(summaries.items()):
         outcome = summary.primary
         labels = gold[case_id]
-        if outcome.failure is not None or outcome.estimates is None:
+        if not attributable(summary):
             continue
         acceptable = tuple(sorted(action.value for action in labels.acceptable_actions))
         wrong_action = outcome.action not in acceptable
@@ -169,6 +175,7 @@ def attribute_errors(
         )
         if not (wrong_action or wrong_destination):
             continue
+        assert outcome.estimates is not None  # garantido por attributable()
         estimated = policy_input_from_dict(outcome.estimates)
         oracle = oracle_policy_input(
             labels,

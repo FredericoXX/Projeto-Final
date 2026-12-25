@@ -44,8 +44,11 @@ conjuntos que não sejam `policy-v1-dev*`.
 
 ## Fluxo previsto
 
-1. Casos escritos por pessoas, com dados sintéticos ou autorizados.
-2. Dois anotadores (A1, A2) rotulam independentemente.
+1. Casos escritos por pessoas, com dados sintéticos ou autorizados, e
+   snapshots fixados (`export_policy_v1_case_snapshots`).
+2. Dois anotadores (A1, A2) rotulam independentemente, sobre o material de
+   `export_policy_v1_annotation_material` (secção
+   [Material de anotação](#material-de-anotação)).
 3. `p2_labels_tool check A1.json A2.json` reporta:
    - N;
    - acordo bruto;
@@ -106,6 +109,26 @@ métricas, regista `collection_id`, `collected_at`, o estado do Git observado
 adjudicação, do manifesto de congelamento, do inventário documental e do
 catálogo (`inputs`). O executor nunca sobrescreve um relatório existente.
 
+**Configuração de execução** (`runtime`, formato `policy_v1_runtime_config_2`,
+`app/evaluation/policy_v1/runtime.py`). O artefacto congelado `config` — versão
+`policy_v1_evaluation_config_3+policy_v1_runtime_config_2` — separa:
+
+- `effective` — por componente (gerador, estimador, modelo B1) e para a
+  recuperação: modelo, timeout, tentativas e retries do SDK, lidos das mesmas
+  `settings` que os adaptadores leem (o timeout do gerador é
+  `OPENAI_TIMEOUT_SECONDS`) ou fixados no código dos adaptadores (uma chamada por
+  geração e por pedido B1; `max_retries=0`). `sources` diz a origem de cada
+  valor, e um teste confirma, com clientes falsos, que cada adaptador usa os
+  valores registados;
+- `planned` — as tentativas e os timeouts de `EVALUATION_CONFIG`, que são
+  propostas;
+- `plan_divergences` — os parâmetros planeados cujo valor efetivo difere.
+
+Nada é ajustado para coincidir. Uma recolha formal com divergências é recusada
+antes de abrir a base; um ensaio de desenvolvimento avisa e regista-as. O plano
+não declara valores para o B1, que são registados sem comparação. Nenhuma chave
+ou credencial entra nesta configuração.
+
 **Identidade das mensagens.** Cada juízo M7 identifica a recolha
 (`source_report`: `collection_id` e SHA-256 dos bytes do relatório), o caso, a
 condição, a execução (só a principal), `message_sha256` — SHA-256 dos bytes
@@ -145,10 +168,17 @@ Recalcula as métricas pela mesma função da recolha, com a primeira execução
 principal e o modo da recolha, compara-as com as arquivadas
 (`collection_metrics_reproduction`) e só depois aplica os juízos M7. Regista o
 relatório de origem, os hashes das entradas, as versões, o commit da recolha e
-o da análise, e `case_traces` por caso. Com `--formal`, exige ainda uma recolha
-formal `policy_v1_report_2` que registou o seu manifesto, recolha e análise em
+o da análise, `collection_runtime` (a configuração de execução da recolha, tal
+como foi registada) e `case_traces` por caso. A reprodução tem três estados:
+`identical`; `reproduced_with_additions`, quando tudo o que a recolha arquivou é
+reproduzido e o código da análise calcula métricas a mais (listadas em
+`additions`, por exemplo M8/M9 por estrato numa recolha anterior a 2026-10-28);
+e `differs`. Com `--formal`, exige ainda uma recolha formal `policy_v1_report_2`
+que registou o seu manifesto e a configuração de execução
+`policy_v1_runtime_config_2` sem divergências do plano, recolha e análise em
 árvores limpas, os mesmos esquemas e prompts, o inventário congelado e métricas
-reproduzidas; sem `--formal`, só aceita conjuntos `policy-v1-dev*`.
+reproduzidas (`identical` ou `reproduced_with_additions`); sem `--formal`, só
+aceita conjuntos `policy-v1-dev*`.
 
 **Relatórios anteriores** (sem `report_schema_version`) são aceites só em
 reanálise de desenvolvimento, com `verification.level = "legacy_partial"` e a
@@ -158,6 +188,71 @@ estado do Git).
 Nunca recebem conformidade formal. Os juízos do formato v1
 (`policy_v1_message_ratings_1`, só caso e condição) não são aceites pela
 reanálise: não dizem que texto foi julgado.
+
+**Recolhas com a configuração de execução anterior** (relatórios
+`policy_v1_report_2` produzidos até `c1fdfa5`) continuam reanalisáveis em
+desenvolvimento: `collection_runtime.status = "previous_format"` lista em
+`not_recorded` o timeout do gerador, as tentativas do gerador e do B1, os retries
+do SDK e a comparação com o plano, e `verification.unverifiable` inclui
+`effective_runtime_configuration`. Esses valores ficam desconhecidos — nenhum é
+preenchido a partir do código atual — e uma reanálise formal é recusada.
+
+## Material de anotação
+
+```powershell
+python -m scripts.export_policy_v1_annotation_material --cases cases-bound.json `
+  --institution-code CODE --output-dir DIR [--corpus-inventory INVENTARIO.json]
+```
+
+Exporta, para cada caso com snapshot fixado, **todo** o corpus admissível no seu
+contexto — instituição, papel, idioma, data de referência, `official_only` e
+versão efetiva —, pela mesma `RetrievalEligibility` (D0 e C13) e o mesmo
+`RetrievabilityContext` do snapshot. Não usa pesquisa nem top-k: nem a
+recuperação nem os estimadores escolhem o material de referência.
+
+| Ficheiro | Conteúdo |
+| --- | --- |
+| `cases/NNN.json` | o caso (pedido, data, papel, idioma, `official_only`, família e origem do ficheiro de casos, `expected_snapshot_id`) e os documentos admissíveis: identidade, versão efetiva, vigência, oficialidade, URL, checksum da versão e cada segmento com `chunk_id`, texto, `content_sha256` e `normalized_content_sha256` |
+| `cases/NNN.md` | o mesmo, para leitura |
+| `annotation-manifest.json` | versão do formato (`policy_v1_annotation_material_1`), instituição, hashes do ficheiro de casos, do inventário documental e de cada ficheiro, política de admissibilidade, e o que o material exclui |
+
+- `--institution-code` tem de ser a instituição do ficheiro de casos.
+- Toda a leitura corre numa única transação PostgreSQL `REPEATABLE READ` e
+  `READ ONLY`: um só estado documental e nenhuma escrita.
+- O snapshot de cada caso é recalculado e tem de ser o fixado; com
+  `--corpus-inventory`, o inventário da base tem de ser o exportado antes da
+  rotulagem. Qualquer diferença é recusada sem escrever nada.
+- Um conteúdo vedado ao papel do caso nunca entra no seu material. Não há
+  respostas dos sistemas, estimativas, ações, rótulos, sugestões nem juízos.
+- Recusa um diretório de saída não vazio; no terminal escreve só contagens.
+- O material contém conteúdo documental: fica no ambiente autorizado e não é
+  versionado.
+
+Códigos de saída: 0 sucesso; 2 argumentos ou diretório não vazio; 3 entradas
+inválidas; 5 estado documental diferente do fixado.
+
+## Limitação conhecida de M7
+
+`gap_declared` só é exigido como juízo quando a regra interna da mensagem é R10
+(`message_ratings.required_criteria`). B0, B1-plena e B1-composição não passam
+pela política e são arquivadas com `rule=None`, pelo que uma resposta parcial
+dessas condições não recebe a mesma exigência: o avaliador pode marcar o
+critério como não aplicável, e o denominador de `gap_declared` em M7 deixa de
+ser comparável entre condições. A comparação formal deste critério **não está
+fechada**, e M7 não é declarada integralmente conforme.
+
+Não se atribui R10 ao B1, não se transforma suporte parcial numa obrigação
+adjudicada e não se preenchem juízos ausentes. Depois de aprovada uma definição
+de aplicabilidade comum às condições, os pontos a rever são:
+
+- `app/evaluation/policy_v1/message_ratings.py` — `required_criteria` (a
+  condição `rule == "R10"`) e `bind_ratings`, que a aplica;
+- `app/evaluation/policy_v1/conditions.py` — `run_b0` e `_run_baseline`, que
+  arquivam `rule=None`, e o que B1 devolve além da ação;
+- `app/evaluation/policy_v1/message_review.py` — os critérios obrigatórios
+  mostrados no material e `CRITERION_GUIDE`;
+- `app/evaluation/policy_v1/metrics.py` — `_message_quality`, cujos
+  denominadores por critério contam apenas juízos não nulos.
 
 ## Métricas e comparações
 
@@ -177,6 +272,15 @@ aprovação científica nem a avaliação concluída.
 | M7 | Juízos humanos por critério da rubrica, distinguindo não aplicável de falha. |
 | M8 | Erros por dimensão, confusões direcionais, acordo e incerteza. |
 | M9 | Atribuição de erro por replay e inspeção humana; causas múltiplas/indeterminadas admitidas. |
+
+M8 e M9 são calculadas no agregado principal (fontes reais, F14 separado) e
+também em cada estrato e em cada família dentro do estrato (`by_stratum`,
+`by_family`), com as mesmas funções (`estimation_errors`, `attribute_errors`) e
+só os casos do grupo. Em cada grupo, M9 regista os casos, os atribuíveis (sem
+falha técnica e com as entradas da política) e as falhas técnicas; sem nenhum
+caso atribuível fica `not_measured`, nunca zero erros. No agregado principal, o
+formato de M9 mantém-se (uma lista de atribuições). A inspeção humana de cada
+atribuição continua pendente.
 
 O encaminhamento excessivo é um indicador suplementar, não M4. P-oráculo
 contra P-e2e é um contraste diagnóstico, não prova causal isolada dos erros
@@ -220,3 +324,20 @@ estrato. M7 exige a rubrica humana por critério quando forem fornecidos juízos
 numa execução formal. Alterar os esquemas muda os digests: congelar novamente
 todos os artefactos antes da avaliação. Não migrar automaticamente rótulos
 humanos antigos.
+
+## Pendências que este repositório não resolve
+
+- definições aprovadas das famílias F01–F15 e manual de anotação;
+- aplicabilidade uniforme de `gap_declared` em M7 (secção [Limitação conhecida de M7](#limitação-conhecida-de-m7));
+- corpus e casos P2 científicos;
+- anotadores, adjudicadores e avaliadores;
+- revisão cega e instrumento de especialistas;
+- justificação da amostra (28/136), da margem de M2 e dos comparadores
+  confirmatórios;
+- execução do piloto e da avaliação formal.
+
+Alterar esquemas, prompts, política, configuração da avaliação ou configuração
+de execução muda os digests: congelar de novo todos os artefactos antes de uma
+recolha. Um congelamento feito antes de 2026-10-28 não corresponde ao artefacto
+`config` atual (que passou a incluir a configuração de execução efetiva) e é
+recusado pelo executor.

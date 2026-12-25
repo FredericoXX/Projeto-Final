@@ -161,6 +161,20 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write("development trials only accept policy-v1-dev case sets\n")
             return EXIT_REFUSED
 
+    # Os valores efetivos dos adaptadores contra o plano congelado. Nada é
+    # ajustado: uma recolha formal com divergências é recusada; um ensaio de
+    # desenvolvimento regista-as no relatório (runtime.plan_divergences).
+    divergences = config_payload()["runtime"]["plan_divergences"]
+    if divergences:
+        names = ", ".join(
+            f"{d['parameter']} (planned {d['planned']}, effective {d['effective']})"
+            for d in divergences
+        )
+        if args.formal:
+            sys.stderr.write(f"the effective runtime differs from the frozen plan: {names}\n")
+            return EXIT_REFUSED
+        sys.stderr.write(f"warning: the effective runtime differs from the plan: {names}\n")
+
     oracle_labels = None
     limits = Limits(settings.answering_max_context_chars, settings.answering_max_answer_chars)
     outcomes: list[CaseOutcome] = []

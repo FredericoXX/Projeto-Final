@@ -575,3 +575,42 @@ def score_argv(
     if formal:
         argv.append("--formal")
     return argv
+
+
+#: A configuração de execução no formato anterior a ``policy_v1_runtime_config_2``
+#: (até ``c1fdfa5``): sem timeout do gerador, sem tentativas do gerador e do B1 e
+#: sem retries do SDK. Valores sintéticos.
+PREVIOUS_RUNTIME: dict[str, Any] = {
+    "answer_generator_provider": "openai",
+    "answer_model": "synthetic-model",
+    "estimator_provider": "openai",
+    "estimator_model": "synthetic-model",
+    "estimator_timeout_seconds": 30,
+    "estimator_max_attempts": 1,
+    "decision_retrieval_top_k": 5,
+    "answering_default_top_k": 5,
+    "answering_max_context_chars": 12000,
+    "answering_max_answer_chars": 4000,
+    "retrieval_min_relevance_score": 0.05,
+}
+
+
+def with_previous_runtime(collection: SyntheticCollection) -> SyntheticCollection:
+    """A mesma recolha com a configuração de execução no formato anterior.
+
+    Digests coerentes: o artefacto ``config`` do relatório e do congelamento é o
+    dessa configuração, e o manifesto registado na recolha é o reescrito.
+    """
+    import copy
+
+    copied = copy.deepcopy(collection)
+    copied.report["runtime"] = dict(PREVIOUS_RUNTIME)
+    data = canonical_bytes({"evaluation": copied.report["config"], "runtime": PREVIOUS_RUNTIME})
+    copied.report["code_artifact_digests"]["config"] = sha256(data)
+    copied.manifest["artifacts"]["config"].update(sha256=sha256(data), bytes=len(data))
+    copied.report["inputs"]["freeze_manifest"] = {
+        "file_sha256": sha256(json.dumps(copied.manifest).encode()),
+        "frozen_sha256": sha256(canonical_bytes(copied.manifest)),
+        "code_commit": COMMIT,
+    }
+    return copied

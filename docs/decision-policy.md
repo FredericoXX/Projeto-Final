@@ -226,7 +226,14 @@ Pacote [`app/evaluation/policy_v1/`](../backend/app/evaluation/policy_v1/) e
   a exportação das mensagens para revisão humana e a reanálise offline
   (`scripts.score_policy_v1_report`), que recalcula as métricas sobre essas
   mesmas respostas sem base de dados nem modelos, com os juízos M7 ligados ao
-  texto exato de cada mensagem.
+  texto exato de cada mensagem;
+- a configuração de execução efetiva no artefacto congelado `config`
+  (`policy_v1_runtime_config_2`): modelo, timeout, tentativas e retries de cada
+  adaptador, separados do plano, com as divergências registadas — uma recolha
+  formal com divergências é recusada;
+- M8 e M9 também por estrato e por família dentro do estrato;
+- a exportação, só de leitura, do corpus admissível completo de cada caso para a
+  anotação humana (`scripts.export_policy_v1_annotation_material`).
 
 A avaliação formal exige corpus P2, adjudicação e protocolo congelados, que não
 existem. O piloto de desenvolvimento está descrito em
@@ -255,3 +262,7 @@ e não foi executado.
 - F14, autorização por papel na avaliação, só pode ser declarado testado com um
   corpus sintético identificado. Aqui há enforcement e testes técnicos, não
   avaliação.
+- M7 não está integralmente conforme: `gap_declared` só é exigido quando a regra
+  é R10, e B0/B1 são arquivadas sem regra. A aplicabilidade comum às condições
+  está por decidir (ver
+  [evaluation/policy-v1/README.md](evaluation/policy-v1/README.md#limitação-conhecida-de-m7)).
