@@ -25,8 +25,9 @@
 | 19 | `a8c4e2f6b1d9` | Política v1.7 experimental: `documents.access_roles` (autorização documental por papel, C13; `'{}'` por omissão, pelo que **todos os documentos existentes continuam sem restrição**; CHECK limita aos papéis existentes), `institution_decision_catalogs` (âmbito D1 e catálogo D6 em versões imutáveis, no máximo uma ativa por instituição) e `decision_records` (registo interno protegido das decisões e falhas técnicas). O downgrade **recusa-se** enquanto houver documentos restritos, versões de catálogo ou registos — remover a coluna tornaria públicos documentos restritos. Ver [`decision-policy.md`](decision-policy.md) |
 | 20 | `b712ad507ed3` | Acrescenta metadados do diploma, disposições por versão, relações, competências e configurações publicadas. |
 | 21 | `c936e1f0a7b4` | Acrescenta os fragmentos de pesquisa das disposições, `documents.is_public` (falso em todos os documentos existentes), `institutions.timezone` (`UTC` por omissão), as sessões públicas e o registo de recusas. |
+| 22 | `d1a9e4c7b052` | Acrescenta `procedures` e `restricted_subjects` às configurações publicadas, vazios nas versões anteriores. |
 
-A revisão final única é `c936e1f0a7b4`.
+A revisão final única é `d1a9e4c7b052`.
 
 ### Configurações de evidência
 
@@ -83,6 +84,21 @@ recusa campos desconhecidos. O resto de cada configuração fica igual. Depois d
 voltar a subir, nenhum documento é público e é preciso publicar de novo para
 pesquisar. O [teste da migração](../backend/tests/test_provision_search_migration.py)
 exercita este percurso.
+
+### Procedimentos e assuntos reservados
+
+A [migração do Momento 9](../backend/alembic/versions/d1a9e4c7b052_add_diagnosis_configuration.py)
+acrescenta a `evidence_configurations` duas colunas JSONB, `procedures` e
+`restricted_subjects`, com uma lista vazia nas versões existentes. Estas continuam
+pesquisáveis e consultáveis, mas não podem ser usadas no
+[diagnóstico](document-core.md#diagnóstico-momento-9) até serem publicadas de novo. O mesmo
+vale para uma versão que não cumpra os
+[critérios de publicação](provision-review.md#publicar-procedimentos-e-assuntos-reservados).
+O diagnóstico não é guardado nesta fase.
+
+**Reversão.** O regresso a `c936e1f0a7b4` elimina os procedimentos e os assuntos
+reservados. As disposições, os serviços e as versões mantêm-se. O
+[teste da migração](../backend/tests/test_diagnosis_migration.py) exercita este percurso.
 
 ### Esquema anterior e contas
 

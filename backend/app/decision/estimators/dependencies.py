@@ -12,6 +12,7 @@ from app.decision.estimators.base import (
     DimensionEstimator,
     EstimatorUnavailableError,
 )
+from app.decision.estimators.diagnosis import DiagnosisEstimator
 
 
 def get_dimension_estimator() -> DimensionEstimator:
@@ -19,4 +20,13 @@ def get_dimension_estimator() -> DimensionEstimator:
         from app.decision.estimators.providers.openai import OpenAIDimensionEstimator
 
         return OpenAIDimensionEstimator()
+    raise EstimatorUnavailableError(ESTIMATOR_UNAVAILABLE_MESSAGE)
+
+
+def get_diagnosis_estimator() -> DiagnosisEstimator:
+    """Estimador do diagnóstico. Partilha a configuração do anterior."""
+    if settings.decision_estimator_provider == "openai":
+        from app.decision.estimators.providers.openai_diagnosis import OpenAIDiagnosisEstimator
+
+        return OpenAIDiagnosisEstimator()
     raise EstimatorUnavailableError(ESTIMATOR_UNAVAILABLE_MESSAGE)

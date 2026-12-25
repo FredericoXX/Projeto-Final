@@ -16,12 +16,14 @@ from pydantic import (
 
 from app.core.contact import normalize_contact_email, normalize_contact_url
 from app.core.language import normalize_language_code
+from app.core.permissions import ALLOWED_ROLES
 from app.schemas.decision_catalog import Code
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 InstrumentType = Literal["law", "regulation", "calendar", "notice"]
 Status = Literal["documented", "unverified"]
 Intervention = Literal["institutional_fact", "determination", "resolve_uncertainty", "act"]
+SafeSupply = Literal["yes", "no", "undetermined"]
 Span = tuple[int, int]
 Scope = dict[Code, Label]
 
@@ -187,12 +189,56 @@ class Competency(Contract):
         return self
 
 
+class ProcedureFact(Contract):
+    """Facto material de um procedimento, pela ordem em que seria pedido."""
+
+    code: Code
+    label: Label
+    # Vazia: só se distinguem os valores que constem das disposições visíveis.
+    options: list[Label] = []
+    # Se o requerente o conhece e perguntá-lo não expõe informação reservada.
+    safe_supply: SafeSupply = "undetermined"
+
+    @model_validator(mode="after")
+    def check_options(self) -> Self:
+        # Também corre ao ler versões guardadas. As grafias equivalentes são recusadas
+        # na publicação, por ``fact_values.uncovered``, para não as tornar ilegíveis.
+        if len(set(self.options)) != len(self.options):
+            raise ValueError("Repeated option.")
+        return self
+
+
+class Procedure(Contract):
+    code: Code
+    label: Label
+    domain: Code
+    matters: list[Label] = Field(min_length=1)
+    facts: list[ProcedureFact] = []
+
+
+class RestrictedSubject(Contract):
+    """Assunto que a instituição reserva. A designação tem de poder ser pública."""
+
+    code: Code
+    label: Label
+    # Vazia: nenhum papel. O público nunca é autorizado.
+    roles: list[str] = []
+
+    @model_validator(mode="after")
+    def check_roles(self) -> Self:
+        if len(set(self.roles)) != len(self.roles) or not set(self.roles) <= ALLOWED_ROLES:
+            raise ValueError("Repeated or unknown role.")
+        return self
+
+
 class Publication(Contract):
     provision_ids: list[UUID] = Field(min_length=1)
     relations: list[Relation] = []
     services: list[Competency] = []
     material_facts: list[Code]
     max_alternatives: PositiveInt = 3
+    procedures: list[Procedure] = []
+    restricted_subjects: list[RestrictedSubject] = []
 
     @model_validator(mode="after")
     def check_members(self) -> Self:
@@ -205,6 +251,20 @@ class Publication(Contract):
             contact = (service.name, service.email, service.url)
             if identities.setdefault(service.service_id, contact) != contact:
                 raise ValueError("Inconsistent service identity.")
+        return self
+
+    @model_validator(mode="after")
+    def check_procedures(self) -> Self:
+        for codes in (
+            [p.code for p in self.procedures],
+            [s.code for s in self.restricted_subjects],
+            *([f.code for f in p.facts] for p in self.procedures),
+        ):
+            if len(set(codes)) != len(codes):
+                raise ValueError("Repeated procedure, fact or restricted subject.")
+        known = {f.code for p in self.procedures for f in p.facts}
+        if not known <= set(self.material_facts) or "request_meaning" in known:
+            raise ValueError("Procedure facts must be listed as material facts.")
         return self
 
 
@@ -220,6 +280,8 @@ class Configuration(Version):
     services: list[Competency]
     material_facts: list[str]
     max_alternatives: int
+    procedures: list[Procedure] = []
+    restricted_subjects: list[RestrictedSubject] = []
 
 
 class Inquiry(Contract):

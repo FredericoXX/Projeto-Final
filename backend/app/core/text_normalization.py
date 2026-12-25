@@ -23,6 +23,16 @@ import unicodedata
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+def fold_value(value: str) -> str:
+    """Chave para comparar valores de factos, sem equivalências semânticas.
+
+    Só ignora maiúsculas, espaços repetidos e a composição Unicode do mesmo
+    carácter. «Norte» e «norte» coincidem; «Março» e «Marco», ou «1» e «1.ª», não.
+    """
+    composed = unicodedata.normalize("NFC", " ".join(value.split()))
+    return unicodedata.normalize("NFC", composed.casefold())
+
+
 def normalize_text(text: str) -> str:
     """Devolve a forma normalizada e determinística de ``text``.
 

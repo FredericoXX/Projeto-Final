@@ -94,6 +94,9 @@ class EvidenceConfiguration(Base):
     material_facts: Mapped[list[str]] = mapped_column(JSONB)
     max_alternatives: Mapped[int]
     provisions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Vazios nas versões anteriores ao diagnóstico, que fica indisponível para elas.
+    procedures: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    restricted_subjects: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
 
 
 class ProvisionFragment(Base):

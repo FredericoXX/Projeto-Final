@@ -1,5 +1,37 @@
 # Estado atual
 
+## Momento 9 · Diagnóstico do pedido e da evidência · 25-12-2026
+
+Observação local, sem commit, sobre a `main` em
+`97f600eefb0a2cc28ec910f0c34efb88c43c4d1d` (merge do Pull Request #75). Foi desenvolvido
+sobre `330b12318a42b129bfc374795354ceb4a93b08f2` e aplicado depois à base atual. O [relatório](../relatorios/moment-09-verification.md) identifica o estado
+testado.
+
+O [diagnóstico](../document-core.md#diagnóstico-momento-9) é um serviço interno, sem rota
+e sem persistência. Responde às questões D1 e D2 e à dependência do Momento 8 com uma base
+para a competência e um [registo de acesso](../institutional-access.md#recusas-e-pol-00)
+separado. A revisão `d1a9e4c7b052` acrescenta procedimentos e assuntos reservados às
+configurações, que têm de ser [publicadas de novo](../provision-review.md#publicar-procedimentos-e-assuntos-reservados)
+para poderem ser diagnosticadas. As rotas e o frontend mantêm os contratos anteriores.
+Ver o [Momento 9](moments/moment-09.md).
+
+Depois da revisão independente foram corrigidos os falsos serviços únicos, a grafia dos
+valores e o registo neutro. A regra do Momento 8 mudou em dois pontos, Q1 e
+[P2](moments/moment-09.md#p1-e-p2--dúvidas-e-datas-de-início). As
+[decisões](moments/moment-09.md#decisões-após-a-revisão-independente) indicam também as
+condições para ativar POL-00 e POL-02.
+
+Ficam por resolver:
+
+- a conferência independente da atualização da base e a autorização de integração;
+- as relações restritas por verificar, que ainda permitem um serviço único sem fundamento e
+  impedem a ativação de POL-02;
+- as propostas F2 e F3, aprovadas mas por implementar, na Fase 4;
+- a escolha da ação, POL-00 e a [contradição C](moments/moment-09.md#contradições-encontradas), na Fase 4;
+- a qualidade das estimativas com um modelo real, ainda não medida;
+- os pontos do Momento 8 sobre divulgação indireta, limite de pedidos, falha em Windows,
+  documentos reais e E1–E5.
+
 ## Correções de segurança · 25-12-2026
 
 Observação local no ramo `fix/security-hardening`, sobre a `main` em

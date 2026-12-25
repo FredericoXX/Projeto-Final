@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -32,6 +33,12 @@ def _confirmed(item: PublishedProvision) -> bool:
     )
 
 
+def starts_later(item: PublishedProvision, day: date) -> bool:
+    """A disposição ainda não vigora nesse dia, mesmo que a prova esteja por verificar."""
+    start = item.start(item.instrument.instrument_type)
+    return start is not None and day < start
+
+
 def _in_effect(link: Relation, query: Inquiry) -> bool:
     return bool(
         link.status == "documented"
@@ -52,7 +59,7 @@ def _affected(link: Relation) -> tuple[UUID | None, UUID | None]:
     return link.prevails, link.from_provision
 
 
-def _withheld_targets(
+def withheld_targets(
     withheld: Sequence[Relation],
     query: Inquiry,
     sources: Sequence[PublishedProvision],
@@ -193,6 +200,7 @@ def _support(
     if (
         (entry.valid_from and day < entry.valid_from)
         or (entry.valid_until and day > entry.valid_until)
+        or starts_later(source, day)
         or (source.effective_until and day > source.effective_until)
         or state.replaced_by
     ):
@@ -237,11 +245,14 @@ def competence(
     query: Inquiry,
     withheld: Collection[UUID] = (),
     reference: Competence | None = None,
+    unverified: Collection[UUID] = (),
 ) -> Competence:
     """Só afirma um serviço único se a prova duvidosa ou vedada não o alterar.
 
     ``reference`` é a conclusão com todas as fontes ativas. Serve apenas para
     comparar: o resultado só inclui provas que o requerente pode ver.
+    ``unverified`` são as disposições cujas entradas por verificar contam como
+    dúvida, tal como as entradas de uma disposição por verificar.
     """
     if not query.interventions:
         return Competence(status="not_applicable", reason="no_intervention")
@@ -249,17 +260,17 @@ def competence(
     for entry in entries:
         source = entry.source_provision
         if (
-            entry.status != "documented"
-            or not source
+            not source
+            or (entry.status != "documented" and source not in unverified)
             or source not in items
             or entry.matter != query.matter
             or entry.intervention_kind not in query.interventions
         ):
             continue
         support = _support(entry, items[source], states[source], query, source in withheld)
-        if support == "proof":
+        if support == "proof" and entry.status == "documented":
             proofs.append(entry)
-        elif support == "doubtful":
+        elif support != "none":
             doubtful.append(entry)
     result = _conclude(proofs, query)
     others = [_conclude([*proofs, *doubtful], query)] + ([reference] if reference else [])
@@ -288,14 +299,20 @@ def _view(item: PublishedProvision, state: Validity) -> EvidenceView:
 
 
 def _reference_competence(
-    active: Configuration, query: Inquiry, sources: Sequence[PublishedProvision]
+    active: Configuration,
+    query: Inquiry,
+    sources: Sequence[PublishedProvision],
+    visible: Collection[UUID],
 ) -> Competence:
     items = {p.id: p for p in active.provisions}
     relations = [r for r in active.relations if r.references() <= items.keys()]
     inactive = [r for r in active.relations if not r.references() <= items.keys()]
-    withheld = _withheld_targets(inactive, query, sources, relations)
+    withheld = withheld_targets(inactive, query, sources, relations)
     states = {k: validity(p, query, relations, withheld=k in withheld) for k, p in items.items()}
-    return competence(active.services, items, states, query, withheld)
+    # Uma entrada restrita por verificar conta como dúvida. As visíveis mantêm a regra.
+    return competence(
+        active.services, items, states, query, withheld, unverified=items.keys() - set(visible)
+    )
 
 
 def assess(
@@ -312,7 +329,7 @@ def assess(
     publicadas. Só impedem afirmar a vigência ou a competência: nunca entram no
     resultado.
     """
-    withheld = _withheld_targets(withheld_relations, query, sources, config.relations)
+    withheld = withheld_targets(withheld_relations, query, sources, config.relations)
     items = {p.id: p for p in config.provisions}
     selected = set(query.provision_ids) if query.provision_ids is not None else set(items)
     states = {
@@ -336,6 +353,6 @@ def assess(
             states,
             query,
             withheld,
-            _reference_competence(active, query, sources) if active else None,
+            _reference_competence(active, query, sources, items) if active else None,
         ),
     )

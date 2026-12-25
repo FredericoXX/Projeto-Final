@@ -29,11 +29,13 @@ from app.schemas.evidence import (
     ProvisionSearch,
     ProvisionSearchResult,
     Relation,
+    Scope,
 )
 from app.services import evidence_service, public_session_service
 from app.services.access_context import AccessContext, AuthenticatedAccess
 from app.services.authorization_service import revalidate_actor
 from app.services.evidence_rules import assess
+from app.services.evidence_service import AuthorizedView
 from app.services.institution_service import get_institution
 
 logger = logging.getLogger(__name__)
@@ -57,7 +59,7 @@ def search_public(
     return _search(db, institution, access, payload, None)
 
 
-def _searchable_configuration(db: Session, institution_id: UUID) -> EvidenceConfiguration:
+def searchable_configuration(db: Session, institution_id: UUID) -> EvidenceConfiguration:
     """Última versão, com fragmentos. Nunca recua para uma versão anterior.
 
     Uma configuração sem fragmentos não equivale a uma pesquisa sem resultados:
@@ -115,12 +117,43 @@ def _search(
     if not normalize_text(payload.query):
         raise ValidationError("query must contain searchable text")
     reference_date = requested_date or local_date(institution.timezone)
-    config = _searchable_configuration(db, institution.id)
-    view, withheld, _, sources = evidence_service.authorized_view(
-        db, evidence_service.load(db, institution.id, config.version), access
+    config = searchable_configuration(db, institution.id)
+    return search_view(
+        db,
+        evidence_service.authorized_view(
+            db, evidence_service.load(db, institution.id, config.version), access
+        ),
+        configuration_id=config.id,
+        institution_id=institution.id,
+        query=payload.query,
+        language=language,
+        reference_date=reference_date,
+        facts=payload.facts,
+        top_k=payload.top_k,
     )
+
+
+def search_view(
+    db: Session,
+    authorized: AuthorizedView,
+    *,
+    configuration_id: UUID,
+    institution_id: UUID,
+    query: str,
+    language: str,
+    reference_date: date,
+    facts: Scope,
+    top_k: int,
+    same_case: bool = False,
+) -> ProvisionSearchResult:
+    """Pesquisa numa configuração já reduzida ao que o requerente pode ver.
+
+    Com ``same_case``, o que os factos conhecidos situam noutro caso não ocupa
+    lugares em ``top_k``.
+    """
+    view, withheld, _, sources = authorized
     result = ProvisionSearchResult(
-        configuration_version=config.version,
+        configuration_version=view.version,
         reference_date=reference_date,
         language=language,
         results=[],
@@ -128,11 +161,11 @@ def _search(
     )
     scores: dict[UUID, float] = {}
     if view.provisions:
-        found = ProvisionLexicalRetriever(config.id, [p.id for p in view.provisions]).search(
+        found = ProvisionLexicalRetriever(configuration_id, [p.id for p in view.provisions]).search(
             db,
-            RetrievalQuery.from_text(payload.query),
+            RetrievalQuery.from_text(query),
             RetrievalContext(
-                institution_id=institution.id, language=language, reference_date=reference_date
+                institution_id=institution_id, language=language, reference_date=reference_date
             ),
             # O corte por top_k aplica-se às disposições e não aos seus fragmentos.
             CANDIDATE_MAX,
@@ -150,13 +183,20 @@ def _search(
         for evidence in found.evidence:
             # Os resultados chegam ordenados: o primeiro fragmento é o melhor.
             scores.setdefault(owners[evidence.chunk_id], evidence.score)
-    matched = list(scores)[: payload.top_k]
+    if same_case:
+        scopes = {p.id: p.scope for p in view.provisions}
+        scores = {
+            key: score
+            for key, score in scores.items()
+            if all(facts.get(name, value) == value for name, value in scopes[key].items())
+        }
+    matched = list(scores)[:top_k]
     if not matched:
         return result
     selected = _with_successors(matched, view.relations)
     report = assess(
         view,
-        Inquiry(reference_date=reference_date, facts=payload.facts, provision_ids=selected),
+        Inquiry(reference_date=reference_date, facts=facts, provision_ids=selected),
         withheld,
         sources=sources,
     )
