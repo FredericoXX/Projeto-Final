@@ -1,73 +1,177 @@
 # Estado atual
 
-## Correções de segurança · 25-12-2026
+## Referência publicada · 25-12-2026
 
-Observação local no ramo `fix/security-hardening`, sobre a `main` em
-`330b12318a42b129bfc374795354ceb4a93b08f2` (merge do Pull Request #72), com
-alterações sem commit. O
-[relatório](../relatorios/security-hardening-verification.md) identifica o estado
-testado.
+Estado observado no GitHub a 25-12-2026: `main` em
+`4513124cc637f70a88fc52f5c3f80b0aa7cea88c` (merge do
+[PR #77](https://github.com/FredericoXX/Projeto-Final/pull/77)), antes da integração
+desta atualização documental.
+Os registos históricos abaixo conservam as respetivas referências e datas.
+As contagens de testes são resultados reportados nos PRs, não novas execuções,
+salvo a bateria em Windows sobre `97f600e` e a CI do PR #77, identificadas nas
+secções respetivas.
 
-- A aplicação recusa uma `JWT_SECRET_KEY` vazia. Fora de `development` e `test`,
-  recusa também os segredos de exemplo e chaves JWT curtas.
-- O PostgreSQL do Compose só é publicado em `127.0.0.1`. O
-  `DATABASE_URL` deve usar esse endereço, e não `localhost`.
-- O formulário de criação exige a escolha da audiência do documento. A API mantém
-  a regra anterior: `access_roles` vazio significa toda a instituição.
-- O material de revisão das mensagens escapa títulos e contactos.
+## Correções da avaliação da política v1.7 · PR #77
 
-Continuam por resolver, antes da disponibilização pública, a limitação de pedidos e
-a conta da base de dados, que é a de administração do PostgreSQL.
+Integrado em `4513124cc637f70a88fc52f5c3f80b0aa7cea88c`, sobre `97f600e`. Corrige dois
+defeitos encontrados na revisão do PR #75.
 
-## Momento 8 · Pesquisa por disposição e acesso · 24-12-2026
+- **Coerência da configuração.** Um relatório com valores efetivos diferentes do plano
+  e sem divergências declaradas podia ser aceite, mesmo na reanálise formal, se os
+  digests fossem recalculados. As divergências passam a ser recalculadas a partir dos
+  valores registados, e o plano registado tem de coincidir com a configuração da
+  avaliação. Um relatório incoerente é recusado.
+- **Exportação do material de anotação.** O pacote é escrito num diretório temporário,
+  relido e comparado antes de receber o nome final. Uma falha de escrita termina com o
+  código 4 e a exportação pode ser repetida.
 
-Observação local no ramo `feat/moment-08-phase-2`, sobre a `main` em
-`3658171ad122b9f1603fa73c10276bf37a3df9a5` (merge do Pull Request #71), com
-alterações sem commit. O [relatório](../relatorios/moment-08-verification.md)
-identifica o estado testado.
+Limitações: numa interrupção abrupta, ou se a limpeza falhar, pode sobrar o diretório
+temporário, e uma falha de limpeza não é comunicada. A publicação por renomeação não
+garante a durabilidade perante uma falha elétrica ou do sistema de ficheiros.
 
-A revisão `c936e1f0a7b4` acrescenta a [pesquisa por disposição](../document-core.md),
-o [acesso público](../institutional-access.md) de uma instituição por instalação e o
-fuso horário por instituição. As configurações do Momento 7 têm de ser
-[publicadas de novo](../provision-review.md) para serem pesquisáveis.
-`/ask`, `/decide`, `/retrieval/search` e o frontend mantêm os contratos e os
-filtros anteriores, com a data de referência em UTC. Ver o
-[Momento 8](moments/moment-08.md).
+Não altera a política operacional nem a aplicabilidade de `gap_declared` em M7, e não
+constitui resultado experimental.
 
-Depois da segunda revisão independente, a competência mantém os quatro estados
-aprovados e as relações restritas só afetam uma norma quando podem aplicar-se ao
-pedido. O [problema I1](../relatorios/moment-08-verification.md#correção-de-i1), encontrado
-na revisão final, foi corrigido localmente e a correção foi confirmada por revisão
-independente. A integração não está autorizada. Ficam por resolver:
+Verificação a 25-12-2026: a
+[CI do PR](https://github.com/FredericoXX/Projeto-Final/actions/runs/51728225132/job/159910857027),
+em Linux, passou no commit `e57156031542e841da139d836d837a9843897e30`, com 3 021
+testes de backend aprovados. O conteúdo desse commit é igual ao de `4513124`. Em
+Windows, foram reportados 343 testes da política aprovados com estas alterações; a
+bateria completa não foi repetida nesse ambiente.
 
-- a [dependência obrigatória do Momento 9](moments/moment-08.md#dependência-obrigatória-do-momento-9),
-  sobre prova restrita, por verificar e inexistente, em articulação com POL-00;
-- as [questões obrigatórias D1 e D2](moments/moment-08.md#questões-obrigatórias-d1-e-d2) do
-  Momento 9, sobre a distribuição das competências e a prova incompleta;
-- antes da disponibilização pública, a
-  [divulgação indireta](../institutional-access.md#divulgação-indireta) e a limitação
-  de pedidos nas sessões públicas;
-- uma [falha intermitente em carregamentos simultâneos](../relatorios/moment-08-verification.md#falha-intermitente-em-windows),
-  só em Windows e já existente na `main`;
-- a conferência dos sete documentos reais e a avaliação E1–E5, não iniciadas nesta fase.
+## Avaliação da política v1.7 · PR #75
 
-## Momento 7 · Disposições e catálogo · 24-12-2026
+Integrado em `97f600e`, sobre `8840687`. A infraestrutura de avaliação regista
+modelo, tempos limite e tentativas efetivos, separados do plano
+(`policy_v1_runtime_config_2`). Divergências impedem recolhas formais; ensaios
+de desenvolvimento registam-nas. Relatórios anteriores continuam legíveis,
+com os valores não registados identificados como desconhecidos.
+As métricas M8 e M9 são também discriminadas por estrato e família dentro do estrato;
+grupos sem casos atribuíveis ficam como não medidos. O novo exportador de
+material de anotação lê o corpus admissível completo por caso numa transação
+só de leitura e escapa os títulos documentais.
 
-Observação local no ramo `feat/moment-07-phase-1`, sobre a base
-`c1fdfa51e26844233fa8cb801785c493a4be1043` (`v1.7`), com alterações sem commit.
-O [relatório de verificação](../relatorios/moment-07-verification.md)
-identifica o estado testado e a comparação com a Fase 0.
+Não altera a política operacional nem constitui resultado experimental.
+A aplicabilidade comum de `gap_declared` em M7 continua por decidir (atualmente
+exigido apenas em R10). Antes de uma recolha formal, confirmar o protocolo,
+a adjudicação humana e o congelamento dos artefactos para a versão efetivamente
+avaliada; não reutilizar um manifesto incompatível nem substituir resultados
+históricos. Ver [especificação v1.7](../evaluation/policy-v1/specification-v1-7.md).
 
-A revisão `b712ad507ed3` introduz o [registo por disposição](../database.md).
-A [API de evidência](../document-core.md) permite ao gestor rever e confirmar
-propostas, publicar versões e consultar regras por data. As
-[permissões](../institutional-access.md) separam gestão e consulta.
-A pesquisa, o diagnóstico, a política de decisão e o frontend continuam
-a usar os contratos anteriores.
+Verificação reportada no PR: Windows, 3 012 testes de backend aprovados e um
+falhado por configuração local dos segredos; o teste isolado passou após
+correção. Os 335 testes da política passaram.
+O [CI do PR](https://github.com/FredericoXX/Projeto-Final/actions/runs/51722462643/job/159892141010)
+terminou com sucesso em Linux.
 
-O [guião local](../provision-review.md) foi ensaiado com dados fictícios.
-A conferência dos sete documentos reais pelo investigador e a integração com
-a pesquisa permanecem por realizar. Ver o [Momento 7](moments/moment-07.md).
+Depois da integração do PR #75, a 25-12-2026, a bateria completa do backend foi
+repetida em Windows sobre `97f600e`, sem as correções do PR #77: 3 013 testes
+aprovados, sem falhas nem testes ignorados, com Python 3.12.10 e PostgreSQL 17.10.
+Foi executada em seis partes paralelas, cada uma com a sua base de dados temporária,
+e não numa só execução. Os relatórios JUnit
+das seis partes estão em `bateria-windows-97f600e.zip`, na biblioteca do projeto e
+fora do repositório (SHA-256
+`196c94f972c684106fb9188438d9ce986daa3e455a98a3a67367089b8009c7d9`). `ruff check` e
+`mypy app` passaram, segundo o responsável pela execução, sem registo arquivado. O
+frontend não foi verificado. A falha intermitente de carregamentos simultâneos,
+descrita no Momento 8, não ocorreu, mas não foi corrigida.
+
+## Correções de segurança · PR #74
+
+Integrado em `884068797f3b5fe558973934d731d75bba562ede`, sobre `330b123`.
+Ver [PR #74](https://github.com/FredericoXX/Projeto-Final/pull/74) e
+[relatório](../relatorios/security-hardening-verification.md).
+
+- Chave JWT vazia recusada; fora de `development` e `test`, também chaves
+  curtas e segredos de exemplo. Token de bootstrap de exemplo recusado nesses
+  ambientes e comparação em tempo constante.
+- PostgreSQL do Compose publicado apenas em `127.0.0.1`. Em instalações
+  existentes, atualizar `DATABASE_URL` e `TEST_DATABASE_URL` antes de recriar
+  o contentor; a publicação anterior mantém-se até à recriação.
+- Formulário exige escolha da audiência; a API mantém a semântica de
+  `access_roles` vazio (toda a instituição).
+- Escape de títulos, identificadores de caso e contactos no material de revisão;
+  mitigação de exposição de segredos em erros de configuração e do Alembic.
+
+Sem nova migração ou alteração do contrato da API. O PR reporta 2 988 testes
+de backend e 123 de frontend aprovados. O ensaio Windows de ligação ao Compose
+antecedeu as correções S1/S2; não houve bateria completa nesse ambiente.
+
+Permanecem limitações: exposição residual de segredos em erros de ligação e
+validação, escape incompleto de alguns metadados de revisão, privilégios
+administrativos da conta PostgreSQL (RLS pendente), permissões documentais
+existentes por rever, vulnerabilidades de `react-router` e revisão do papel
+`user` na Fase 6. Limitação de pedidos e divulgação indireta continuam a
+condicionar a disponibilização pública. Não constitui aprovação para produção.
+
+## Momento 8 · Pesquisa por disposição e acesso · PR #72
+
+Integrado em `330b12318a42b129bfc374795354ceb4a93b08f2`.
+Ver [PR #72](https://github.com/FredericoXX/Projeto-Final/pull/72),
+[plano](moments/moment-08.md) e [relatório](../relatorios/moment-08-verification.md).
+Abrange REQ-02, REQ-07 e REQ-10 na parte da pesquisa e do acesso.
+
+A revisão `c936e1f0a7b4` acrescenta pesquisa por disposição, fragmentos do texto
+confirmado, marca pública por documento, sessões públicas para uma instituição
+configurada no servidor, autorização antes da pesquisa, registo neutro de
+recusas efetivas e fuso horário por instituição. As configurações do Momento 7
+têm de ser [publicadas de novo](../provision-review.md) para serem pesquisáveis;
+sem fragmentos, a pesquisa responde `503`. O acesso público fica desligado sem
+configuração válida. Os contratos anteriores de `/ask`, `/decide`,
+`/retrieval/search` e frontend mantêm-se; o diagnóstico e a política operacional
+não foram integrados nesta fase.
+
+As correções das revisões independentes, incluindo I1, integram o PR. Mantêm-se
+os quatro estados de competência aprovados. O PR reporta 2 852 testes aprovados
+em Linux e 2 851 aprovados com uma falha intermitente preexistente de carregamentos
+simultâneos em Windows. Migração e reversão verificadas em Linux.
+
+Continuam pendentes as dependências D1/D2 e a distinção interna entre prova
+restrita, por verificar e inexistente, em articulação com POL-00. Mantêm-se as
+limitações de artigos longos, conservação dos registos de acesso, divulgação
+indireta e limitação de pedidos públicos.
+
+## Momento 7 · Disposições e catálogo · PR #71
+
+Integrado em `3658171ad122b9f1603fa73c10276bf37a3df9a5`, sobre a referência
+v1.7 (`c1fdfa51e26844233fa8cb801785c493a4be1043`). A revisão `b712ad507ed3`
+introduz o registo por disposição, a API de revisão, confirmação, publicação e
+consulta e o catálogo de competências documentadas. Ver
+[plano](moments/moment-07.md), [relatório](../relatorios/moment-07-verification.md)
+e [guião](../provision-review.md). A integração posterior da pesquisa ocorreu
+no Momento 8; a conferência dos documentos reais continua pendente.
+
+## Trabalho não integrado · Momento 9
+
+Estado reportado a 25-12-2026, 05:00 UTC, pelos responsáveis pela implementação e
+pela revisão. Não foi verificado nesta atualização. O trabalho está implementado
+sobre `330b12318a42b129bfc374795354ceb4a93b08f2`, sem commit nem PR, e não integra a
+`main`.
+
+- **C1, C2 e C4:** cumpridas e confirmadas por revisão independente.
+- **C3:** a mesma revisão considerou-a cumprida só em parte. Os 17 casos identificados
+  estavam corrigidos, mas a repartição de competências entre vários serviços podia
+  variar com a resposta (C3a). Foi recomendada a correção de C3a antes do commit.
+- **C3a:** corrigida depois. Uma segunda revisão independente do código, terminada às
+  04:58 UTC, considerou C3 cumprida e não encontrou impeditivos.
+
+Os pareceres `parecer-c1-c4-momento-09.md` e `parecer-c3a-momento-09.md` estão na
+biblioteca do projeto, fora do repositório.
+
+A atualização da base para `97f600e`, que inclui os PR #74 e #75, foi reportada como em
+curso numa cópia separada e não está concluída. A base final tem de incluir também o
+PR #77 e esta atualização documental. Falta concluir essa atualização, resolver o
+conflito em `02-current-state.md`, executar os testes de regressão e obter a
+verificação independente. O commit, o PR e o merge dependem de autorização.
+
+## Estado da avaliação científica
+
+A conferência dos sete documentos institucionais reais e a avaliação E1–E5
+continuam pendentes segundo a informação disponível. Os testes automáticos
+com dados fictícios verificam comportamento técnico, não demonstram eficácia
+científica. A infraestrutura v1.7 integrada não equivale a uma recolha formal,
+a um pré-registo congelado ou à conclusão das hipóteses. Preservar a distinção
+entre a avaliação histórica de retrieval e a avaliação da política de decisão.
 
 ## Registo histórico · Incremento local de preparação da política v1.7
 
